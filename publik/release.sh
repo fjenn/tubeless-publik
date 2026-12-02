@@ -68,7 +68,9 @@ fi
 echo "   https://github.com/${REPO}/actions/runs/${RUN}"
 wait_run() { until [[ "$(gh run view "$1" -R "$REPO" --json status --jq .status 2>/dev/null)" == completed ]]; do sleep 60; done; }
 wait_run "$RUN"
-[[ "$(gh run view "$RUN" -R "$REPO" --json headSha --jq .headSha)" == "$SHA" ]] || die "run ${RUN} built another commit"
+BUILT="$(gh run view "$RUN" -R "$REPO" --json headSha --jq .headSha)"
+# the run may have built an earlier main that differs only in publik/ (these scripts)
+git diff --quiet "$BUILT" "$SHA" -- . ':!publik/' || die "run ${RUN} built ${BUILT:0:8}, whose app differs from main"
 have="$(gh api "repos/${REPO}/actions/runs/${RUN}/artifacts?per_page=100" --jq '.artifacts[].name')"
 for a in mac-universal-app windows-x64 linux-x86_64 linux-aarch64; do
   grep -qx "$a" <<<"$have" || die "run ${RUN} has no ${a} (a build failed: see the run)"
