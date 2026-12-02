@@ -220,15 +220,23 @@ object Publik {
 
     fun isClaimed(wallet: JsonObject) = wallet.str("claim_state") == "claimed"
 
-    /** Where "Sign in with publik" sends the person. */
+    /** Where "Sign in with publik" sends the person in the browser (no in-app web view). */
     fun claimUrl(wallet: JsonObject?): String =
         wallet?.str("claim_url") ?: readCredential().str("claim_url") ?: "$origin/wallet"
+
+    /** publik's sign-in page for inside the app: embed_url of GET /wallet or POST /installs, else from the claim page. */
+    fun embedUrl(wallet: JsonObject?): String? {
+        val c = readCredential()
+        return wallet?.str("embed_url") ?: c.str("embed_url")
+            ?: (wallet?.str("claim_url") ?: c.str("claim_url"))?.replaceFirst("/claim/", "/embed/claim/")
+    }
 
     // -----------------------------------------------------------------------------------------
     // Self test
 
     fun selfTestLine(): String = try {
-        val key = key() ?: provision()
+        // as publik's module: provision (keeps this computer's install id), then a real GET /wallet
+        val key = env("PUBLIK_API_KEY") ?: provision()
         when (val w = readWallet(key)) {
             is Wallet.Ok -> "publik self-test: ok $APP_SLUG $appVersion"
             is Wallet.Refused -> "publik self-test: failed: ${w.message ?: "GET /wallet answered ${w.code}"}"

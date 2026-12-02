@@ -111,6 +111,8 @@ jobs:
           (cd tools/signin-helper && cargo build --release --locked)
           mkdir -p desktop/resources/macos
           cp tools/signin-helper/target/release/signin-helper tools/signin-helper/target/release/libtubeless_webview.dylib desktop/resources/macos/
+          # publik edition: Sign in with publik inside the app (publik/webview)
+          (cd publik/webview && cargo build --release) && cp publik/webview/target/release/publik-webview desktop/resources/macos/
       # unsigned: the two apps are merged into one universal app below, then signed as a whole
       - name: Build the app
         run: ./gradlew --no-daemon :desktop:createReleaseDistributable
@@ -224,6 +226,8 @@ jobs:
         run: |
           (cd tools/signin-helper && cargo build --release --locked)
           cp tools/signin-helper/target/release/signin-helper.exe desktop/resources/windows/
+          # publik edition: Sign in with publik inside the app (publik/webview)
+          (cd publik/webview && cargo build --release) && cp publik/webview/target/release/publik-webview.exe desktop/resources/windows/
       - name: Build .msi and portable .zip
         shell: bash
         run: |
@@ -269,6 +273,8 @@ jobs:
           (cd tools/signin-helper && cargo build --release --locked)
           mkdir -p desktop/resources/linux
           cp tools/signin-helper/target/release/signin-helper desktop/resources/linux/
+          # publik edition: Sign in with publik inside the app (publik/webview)
+          (cd publik/webview && cargo build --release) && cp publik/webview/target/release/publik-webview desktop/resources/linux/
       - name: Build .deb, .rpm and the app
         env:
           # set (repo variable) once the apt repository is online: the .deb then adds it (fix-deb.sh; pages.yml serves it)

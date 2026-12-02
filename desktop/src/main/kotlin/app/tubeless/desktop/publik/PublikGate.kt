@@ -2,7 +2,8 @@
 // publik edition: "Sign in with publik", shown in the app window instead of the app until the person is
 // signed in (publik/README.md). Like publik's module there is no way past it. The flow is the module's
 // (publikhq.com/sdk/publik.rs.md, ensure_signed_in): a key for this computer, then a signed-in publik
-// account; Tubeless uses no AI, so there is no plan screen. The words are publik's own.
+// account, signed in inside the app (PublikWebView.kt; the browser only without it); Tubeless uses no
+// AI, so there is no plan screen. The words are publik's own.
 package app.tubeless.desktop.publik
 
 import androidx.compose.foundation.Image
@@ -52,7 +53,10 @@ data class GateScreen(val id: String, val title: String, val body: String, val n
 
 object Gate {
     const val SIGN_IN_TITLE = "Sign in with publik"
-    const val SIGN_IN_BODY = "This app uses your publik account. Click Sign in with publik, then sign in in your browser. This window continues when you are signed in."
+    /** the sign-in runs inside the app (publik-webview); no browser opens */
+    const val SIGN_IN_BODY = "This app uses your publik account. Click Sign in with publik and sign in here. No browser opens."
+    /** only without the in-app web view: the sign-in opens in the browser */
+    const val SIGN_IN_BODY_BROWSER = "This app uses your publik account. Click Sign in with publik, then sign in in your browser. This window continues when you are signed in."
     const val SIGN_IN_WAITING = "Waiting for you to sign in in your browser."
     const val SIGN_IN_TIMED_OUT = "No sign-in after 10 minutes. Click Sign in with publik to try again."
 
@@ -68,7 +72,8 @@ object Gate {
 
     fun press(id: String) { presses.trySend(id) }
 
-    fun signInScreen(note: String?) = GateScreen("sign_in", SIGN_IN_TITLE, SIGN_IN_BODY, note, listOf("sign_in" to "Sign in with publik"))
+    fun signInScreen(note: String?, browser: Boolean = true) =
+        GateScreen("sign_in", SIGN_IN_TITLE, if (browser) SIGN_IN_BODY_BROWSER else SIGN_IN_BODY, note, listOf("sign_in" to "Sign in with publik"))
     fun unreachableScreen(message: String?) =
         GateScreen("unreachable", SIGN_IN_TITLE, message?.takeIf { it.isNotBlank() } ?: Publik.UNREACHABLE, null, listOf("retry" to "Retry"))
 
@@ -140,6 +145,7 @@ object Gate {
      */
     private suspend fun ensureSignedIn() {
         var wiped = false
+        var inAppFailed = false
         while (true) {
             val key = try {
                 withContext(Dispatchers.IO) { Publik.key() ?: Publik.provision() }
@@ -160,7 +166,16 @@ object Gate {
                 }
             }
             if (!Publik.isClaimed(wallet)) {
-                waitForSignIn(key, wallet)
+                // the sign-in inside the app; then GET /wallet again. Only without the web view: the browser,
+                // checking every 3 seconds for at most 10 minutes
+                val embed = Publik.embedUrl(wallet)
+                if (!inAppFailed && embed != null && PublikWebView.exe != null) {
+                    if (ask(signInScreen(null, browser = false)) == "sign_in") {
+                        if (withContext(Dispatchers.IO) { PublikWebView.signIn(embed) } == null) inAppFailed = true
+                    }
+                } else {
+                    waitForSignIn(key, wallet)
+                }
                 continue
             }
             // USES_AI is false: no plan screen, no stored choice

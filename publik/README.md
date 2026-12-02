@@ -5,9 +5,14 @@ plus a small layer that publik ([publikhq.com](https://publikhq.com)) needs to l
 desktop app only (Mac, Windows, Linux): the iPhone, Android and browser versions are in fjenn/tubeless.
 
 - **Sign in with publik.** At launch the app window shows "Sign in with publik" instead of the app
-  until the person has signed in in the browser; there is no way past it, as publik's own module does
-  it (`desktop/src/main/kotlin/app/tubeless/desktop/publik/PublikGate.kt`). publik's requests are in
-  `Publik.kt` next to it: the same endpoints, files, bodies and words as publik's module.
+  until the person has signed in; there is no way past it, as publik's own module does it
+  (`desktop/src/main/kotlin/app/tubeless/desktop/publik/PublikGate.kt`). The sign-in runs inside the
+  app, as publik's current module does it: publik's `embed_url` page in a small window over the app
+  (`publik/webview`, the `publik-webview` helper: WKWebView, WebView2 or WebKitGTK, a store that keeps
+  nothing, no new windows), which closes at `/embed/done`; then the gate reads `GET /wallet` again.
+  Only when the helper is missing does the sign-in open in the browser (checked every 3 seconds, for
+  at most 10 minutes). publik's requests are in `Publik.kt`: the same endpoints, files, bodies and
+  words as publik's module (publikhq.com/sdk/publik.rs.md).
 - **Usage counting.** After sign-in, `app_opened`, then `active_session` every 30 minutes while the
   app runs (`POST /api/v1/telemetry`). `DO_NOT_TRACK`, `PUBLIK_TELEMETRY=0` or publik's
   `consent.json` turn it off.
@@ -24,10 +29,11 @@ says: a `pat_` token only mints capped keys for this app.
 ## The layer
 
 Every file that differs from fjenn/tubeless is listed in `publik/layer-files.txt`. Outside `publik/`
-and the two Kotlin files there are only one-line hooks, each marked "publik edition":
+and the three Kotlin files there are only one-line hooks, each marked "publik edition": the
+`publik-webview` build in `release.yml`'s three "Sign-in helper" steps,
 `Publik.start()` at the top of `main()` and `PublikGate { App(state) }` around the window content in
 `desktop/.../Main.kt`, `Brand.REPO` in `common/src/app/tubeless/Brand.kt`, the token and version
-files, two workflows and the README banner.
+files, two workflows, AGENTS.md and the README banner.
 
 ## Keeping the two in step
 

@@ -1,0 +1,20 @@
+[package]
+name = "publik-webview"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "publik edition of Tubeless: Sign in with publik inside the app (publik's embed page in a system web view)"
+publish = false
+
+# its own workspace: built on its own (cargo build --release), never part of a parent one
+[workspace]
+
+[dependencies]
+wry = "=0.55.1"
+tao = "=0.35.3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1
