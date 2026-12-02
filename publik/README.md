@@ -1,0 +1,51 @@
+# The publik edition of Tubeless
+
+This repository, **fjenn/tubeless-publik**, is exactly [fjenn/tubeless](https://github.com/fjenn/tubeless)
+plus a small layer that publik ([publikhq.com](https://publikhq.com)) needs to list the app. It is the
+desktop app only (Mac, Windows, Linux): the iPhone, Android and browser versions are in fjenn/tubeless.
+
+- **Sign in with publik.** At launch the app window shows "Sign in with publik" instead of the app
+  until the person has signed in in the browser; there is no way past it, as publik's own module does
+  it (`desktop/src/main/kotlin/app/tubeless/desktop/publik/PublikGate.kt`). publik's requests are in
+  `Publik.kt` next to it: the same endpoints, files, bodies and words as publik's module.
+- **Usage counting.** After sign-in, `app_opened`, then `active_session` every 30 minutes while the
+  app runs (`POST /api/v1/telemetry`). `DO_NOT_TRACK`, `PUBLIK_TELEMETRY=0` or publik's
+  `consent.json` turn it off.
+- **publik's release self test.** `PUBLIK_SELF_TEST=1` on a built app prints
+  `publik self-test: ok tubeless <version>` (or why not) and exits (Windows: also into the file
+  `PUBLIK_SELF_TEST_OUT` names, as the app has no console).
+- **Its own updates.** `Brand.REPO` is this repository, so a publik copy only ever updates to the
+  publik edition.
+
+The app uses no AI, so signed-in people never see a plan screen (`USES_AI = false`).
+`desktop/src/main/resources/publik-app-token.txt` is publik's app token, committed as publik's guide
+says: a `pat_` token only mints capped keys for this app.
+
+## The layer
+
+Every file that differs from fjenn/tubeless is listed in `publik/layer-files.txt`. Outside `publik/`
+and the two Kotlin files there are only one-line hooks, each marked "publik edition":
+`Publik.start()` at the top of `main()` and `PublikGate { App(state) }` around the window content in
+`desktop/.../Main.kt`, `Brand.REPO` in `common/src/app/tubeless/Brand.kt`, the token and version
+files, two workflows and the README banner.
+
+## Keeping the two in step
+
+`publik/sync.sh` (hourly in `.github/workflows/publik-sync.yml`, or by hand) merges fjenn/tubeless's
+`main` into this `main`. It refuses to push when the result differs from fjenn/tubeless anywhere
+outside the layer, and a conflict stops it with an issue opened here. When fjenn/tubeless changes a
+workflow file, GitHub does not let the Actions token push it: run `publik/sync.sh` from a clone then.
+Every other change is made in fjenn/tubeless and arrives by the sync. Of the inherited workflows only
+`ci.yml` and `release.yml` are enabled in this repository's Actions settings.
+
+## Releasing
+
+From a Mac with the Developer ID, after fjenn/tubeless releases vX (and the sync brought it in):
+`publik/release.sh vX`. GitHub builds every file with fjenn/tubeless's own `release.yml` (a dry run),
+the Mac app is signed and notarized on the Mac, and `publik-release.yml` runs the self test of the
+Mac, Windows and Linux apps before it publishes the release as latest. publik reads each version
+once, so a fix that only the publik edition needs ships as `vX.N` (`publik/release.sh v1.0.7.1`):
+the app keeps fjenn/tubeless's version, and `publik-version.txt` holds the one publik is told.
+Windows is not code signed yet.
+
+`publik/list.sh` listed the app on publik (once) and committed the app token.

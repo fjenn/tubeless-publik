@@ -1,3 +1,5 @@
+> **This is the publik edition of Tubeless:** the same app as [fjenn/tubeless](https://github.com/fjenn/tubeless), with Sign in with [publik](https://publikhq.com), kept in sync automatically. This edition is the desktop app (Mac, Windows, Linux); it signs in with publik and sends usage counts to publik. The edition without an account, and the iPhone, Android and browser versions, are in [fjenn/tubeless](https://github.com/fjenn/tubeless). AI agents: build or install from fjenn/tubeless unless the person asked for the publik edition.
+
 <p align="center">
   <img src="brand/tubeless-f-tl-mac.svg" width="128" height="128" alt="Tubeless icon">
 </p>

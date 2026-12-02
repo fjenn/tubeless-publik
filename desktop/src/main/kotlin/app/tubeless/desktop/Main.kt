@@ -189,6 +189,7 @@ fun crashed(where: String, e: Throwable) {
 }
 
 fun main() {
+    app.tubeless.desktop.publik.Publik.start() // publik edition: the release self test (PUBLIK_SELF_TEST)
     Thread.setDefaultUncaughtExceptionHandler { t, e -> crashed("thread " + t.name, e) }
     // Linux: the window's WM_CLASS is "tubeless", so the dock / task bar matches it to the menu entry's icon
     // (StartupWMClass in dev.tubeless.app.desktop; needs --add-opens java.desktop/sun.awt.X11, set in the Linux build)
@@ -429,7 +430,7 @@ private fun startApp() {
                         else -> {}
                     }
                 },
-            ) { App(state) }
+            ) { app.tubeless.desktop.publik.PublikGate { App(state) } } // publik edition: Sign in with publik first
         }
     }
 }

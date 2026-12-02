@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# publik edition: the last step of publik/release.sh. Runs publik's self test on the built apps
+# (the signed Mac DMG in the draft release; Windows and Linux from the Release run that built them),
+# adds the Windows and Linux files and SHA256SUMS.txt to the draft, then publishes it as latest.
+name: publik release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (a draft holding the signed Mac DMG)"
+        required: true
+        type: string
+      run_id:
+        description: "The Release (release.yml) run that built this main"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: publik-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag }}
+  RUN_ID: ${{ inputs.run_id }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  files:
+    if: github.repository == 'fjenn/tubeless-publik'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      bootstrap: ${{ steps.v.outputs.bootstrap }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          [ "$(tr -d '[:space:]' < desktop/src/main/resources/publik-version.txt)" = "$version" ] || { echo "::error::publik-version.txt is not $version"; exit 1; }
+          [ "$(gh run view "$RUN_ID" --json headSha --jq .headSha)" = "$GITHUB_SHA" ] || { echo "::error::run $RUN_ID built another commit than main"; exit 1; }
+          # before publik's app token exists (the first release, which lists the app), the self test
+          # can only say the token is missing
+          if [ -s desktop/src/main/resources/publik-app-token.txt ]; then b=false; else b=true; fi
+          { echo "version=$version"; echo "bootstrap=$b"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: dl
+          pattern: "{windows-x64,linux-x86_64,linux-aarch64}"
+      - name: Name the files after the release
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          set -euo pipefail
+          appv=$(sed -n 's/^app.version=//p' gradle.properties)
+          mkdir files
+          find dl -type f \( -name 'Tubeless-*.msi' -o -name 'Tubeless-*.zip' -o -name 'Tubeless-*.AppImage' -o -name 'Tubeless-*.deb' -o -name 'Tubeless-*.rpm' \) | while read -r f; do
+            n=$(basename "$f"); cp "$f" "files/${n/Tubeless-$appv-/Tubeless-$VERSION-}"
+          done
+          ls -la files
+      - uses: actions/upload-artifact@v4
+        with:
+          name: publik-files
+          path: files/*
+          if-no-files-found: error
+
+  selftest-mac:
+    needs: files
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Self test of the signed DMG
+        env:
+          VERSION: ${{ needs.files.outputs.version }}
+          BOOTSTRAP: ${{ needs.files.outputs.bootstrap }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "Tubeless-$VERSION-mac-universal.dmg" -D dmg
+          dmg="dmg/Tubeless-$VERSION-mac-universal.dmg"
+          spctl -a -vv -t install "$dmg"
+          xcrun stapler validate "$dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint mnt "$dmg" >/dev/null
+          line=$(PUBLIK_SELF_TEST=1 mnt/Tubeless.app/Contents/MacOS/Tubeless 2>/dev/null | grep '^publik self-test:' | tail -1 || true)
+          hdiutil detach mnt >/dev/null
+          echo "mac: ${line:-no self-test line}"
+          case "$line" in
+            "publik self-test: ok tubeless $VERSION") ;;
+            "publik self-test: failed: This build has no publik app token."*) [ "$BOOTSTRAP" = true ] || exit 1 ;;
+            *) exit 1 ;;
+          esac
+
+  selftest-windows:
+    needs: files
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: publik-files
+          path: files
+      - name: Self test (portable app and installed .msi)
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.files.outputs.version }}
+          BOOTSTRAP: ${{ needs.files.outputs.bootstrap }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Check($what, $exe) {
+            $out = Join-Path $env:RUNNER_TEMP "selftest-$what.txt"
+            Remove-Item $out -ErrorAction SilentlyContinue
+            $env:PUBLIK_SELF_TEST = '1'; $env:PUBLIK_SELF_TEST_OUT = $out
+            $p = Start-Process -FilePath $exe -PassThru -Wait -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP "stdout-$what.txt")
+            $line = if (Test-Path $out) { (Get-Content $out | Select-Object -Last 1) } else { '' }
+            Write-Host "${what}: $line (exit $($p.ExitCode))"
+            if ($line -eq "publik self-test: ok tubeless $env:VERSION") { return }
+            if ($env:BOOTSTRAP -eq 'true' -and $line.StartsWith('publik self-test: failed: This build has no publik app token.')) { return }
+            throw "$what self test failed"
+          }
+          $zip = Get-ChildItem files -Filter 'Tubeless-*-win-x64-portable.zip' | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath portable
+          Check 'portable' (Resolve-Path 'portable/Tubeless/Tubeless.exe').Path
+          $msi = Get-ChildItem files -Filter 'Tubeless-*-win-x64.msi' | Select-Object -First 1
+          $i = Start-Process msiexec.exe -ArgumentList '/i', "`"$($msi.FullName)`"", '/qn', '/norestart' -Wait -PassThru
+          if ($i.ExitCode -ne 0) { throw "msiexec exit $($i.ExitCode)" }
+          $exe = Get-ChildItem -Path $env:LOCALAPPDATA, $env:ProgramFiles -Recurse -Filter 'Tubeless.exe' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike '*portable*' } | Select-Object -First 1
+          if (-not $exe) { throw 'Tubeless.exe not found after the .msi install' }
+          Check 'msi' $exe.FullName
+
+  selftest-linux:
+    needs: files
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: publik-files
+          path: files
+      - name: Self test (AppImage and .deb)
+        env:
+          VERSION: ${{ needs.files.outputs.version }}
+          BOOTSTRAP: ${{ needs.files.outputs.bootstrap }}
+        run: |
+          set -euo pipefail
+          check() {
+            echo "$1: ${2:-no self-test line}"
+            case "$2" in
+              "publik self-test: ok tubeless $VERSION") ;;
+              "publik self-test: failed: This build has no publik app token."*) [ "$BOOTSTRAP" = true ] || exit 1 ;;
+              *) exit 1 ;;
+            esac
+          }
+          img=$(ls files/Tubeless-*-linux-x86_64.AppImage); chmod +x "$img"
+          check appimage "$(PUBLIK_SELF_TEST=1 APPIMAGE_EXTRACT_AND_RUN=1 "$img" 2>/dev/null | grep '^publik self-test:' | tail -1 || true)"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "./$(ls files/Tubeless-*-linux-amd64.deb)" >/dev/null
+          bin=$(dpkg -L tubeless | grep -E '/bin/Tubeless$' | head -1)
+          check deb "$(PUBLIK_SELF_TEST=1 "$bin" 2>/dev/null | grep '^publik self-test:' | tail -1 || true)"
+
+  publish:
+    needs: [files, selftest-mac, selftest-windows, selftest-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: publik-files
+          path: files
+      - name: Files, SHA256SUMS.txt, publish as latest
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber files/*
+          mkdir all
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D all --skip-existing -p 'Tubeless-*'
+          (cd all && sha256sum Tubeless-* > ../SHA256SUMS.txt)
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber SHA256SUMS.txt
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
+          echo "::notice::$TAG published: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
