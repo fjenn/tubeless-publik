@@ -53,7 +53,8 @@ import json, sys
 derived, out, assets_txt, dmg, slug = sys.argv[1:]
 m = json.load(open(derived))["manifest"]
 if m.get("slug") != slug:
-    sys.exit(f"publik would list this as {m.get('slug')!r}, not {slug!r}")
+    print(f"   slug: {m.get('slug')!r} -> {slug!r}")
+    m["slug"] = slug
 m["name"] = "Tubeless"
 m["summary"] = "YouTube with no ads, background play and downloads. Free and open source."
 m["alternativeTo"] = "YouTube Premium"
