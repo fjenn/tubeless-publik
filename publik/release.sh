@@ -66,7 +66,8 @@ if [[ -z "$RUN" ]]; then
   [[ -n "$RUN" ]] || die "the Release run did not start"
 fi
 echo "   https://github.com/${REPO}/actions/runs/${RUN}"
-gh run watch "$RUN" -R "$REPO" --interval 60 >/dev/null 2>&1 || true
+wait_run() { until [[ "$(gh run view "$1" -R "$REPO" --json status --jq .status 2>/dev/null)" == completed ]]; do sleep 60; done; }
+wait_run "$RUN"
 [[ "$(gh run view "$RUN" -R "$REPO" --json headSha --jq .headSha)" == "$SHA" ]] || die "run ${RUN} built another commit"
 have="$(gh api "repos/${REPO}/actions/runs/${RUN}/artifacts?per_page=100" --jq '.artifacts[].name')"
 for a in mac-universal-app windows-x64 linux-x86_64 linux-aarch64; do
@@ -114,5 +115,6 @@ for _ in $(seq 1 60); do
 done
 [[ -n "$PRUN" ]] || die "publik-release did not start"
 echo "   https://github.com/${REPO}/actions/runs/${PRUN}"
-gh run watch "$PRUN" -R "$REPO" --interval 30 --exit-status >/dev/null 2>&1 || die "publik-release failed: https://github.com/${REPO}/actions/runs/${PRUN}"
+wait_run "$PRUN"
+[[ "$(gh run view "$PRUN" -R "$REPO" --json conclusion --jq .conclusion)" == success ]] || die "publik-release failed: https://github.com/${REPO}/actions/runs/${PRUN}"
 echo "release.sh: ${TAG} is out: https://github.com/${REPO}/releases/tag/${TAG}"
