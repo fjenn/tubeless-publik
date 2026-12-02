@@ -48,7 +48,7 @@ jobs:
           built=$(gh run view "$RUN_ID" --json headSha --jq .headSha)
           # the run may have built an earlier main that differs only in publik/ (the scripts)
           git fetch -q --depth=50 origin "$built" 2>/dev/null || git fetch -q origin
-          git diff --quiet "$built" "$GITHUB_SHA" -- . ':!publik/' || { echo "::error::run $RUN_ID built $built, whose app differs from main"; exit 1; }
+          git diff --quiet "$built" "$GITHUB_SHA" -- . ':!publik/' ':!.github/workflows/publik-*' || { echo "::error::run $RUN_ID built $built, whose app differs from main"; exit 1; }
           # before publik's app token exists (the first release, which lists the app), the self test
           # can only say the token is missing
           if [ -s desktop/src/main/resources/publik-app-token.txt ]; then b=false; else b=true; fi
