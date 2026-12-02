@@ -58,7 +58,10 @@ if m.get("slug") != slug:
 m["name"] = "Tubeless"
 m["summary"] = "YouTube with no ads, background play and downloads. Free and open source."
 m["alternativeTo"] = "YouTube Premium"
-m["license"] = "GPL-3.0-only"
+m["declaredWindowsSignature"] = "unsigned"
+# derive found publik/webview's Cargo.toml; the app itself builds with Gradle (JDK 21)
+m["run"] = {"packageManager": "gradle", "installCommand": "./gradlew --version", "buildCommand": "./gradlew :desktop:createReleaseDistributable",
+            "runCommand": "./gradlew :desktop:run", "workdir": ".", "extraToolchains": ["java"]}
 m["declaredMacSignature"] = "notarized"
 m["about"] = """Tubeless is YouTube without the ads, for Mac, Windows and Linux. Sign in with your own YouTube account and you get your real feed, subscriptions, history and recommendations, with every YouTube Premium perk for free.
 
