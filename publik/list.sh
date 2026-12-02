@@ -60,6 +60,20 @@ m["summary"] = "YouTube with no ads, background play and downloads. Free and ope
 m["alternativeTo"] = "YouTube Premium"
 m["license"] = "GPL-3.0-only"
 m["declaredMacSignature"] = "notarized"
+m["about"] = """Tubeless is YouTube without the ads, for Mac, Windows and Linux. Sign in with your own YouTube account and you get your real feed, subscriptions, history and recommendations, with every YouTube Premium perk for free.
+
+## What you can do
+- Watch videos and Shorts with no ads, and skip sponsor segments automatically
+- Keep playing with the window minimized or in picture-in-picture
+- Download videos in full quality and watch them offline, with no limits
+- Use your own YouTube account, so your feed and history stay yours
+- Get updates automatically
+
+## How to set it up
+1. Press Download on this page and install Tubeless for your computer.
+2. Open Tubeless.
+3. Click Sign in with publik and sign in inside the app.
+4. Optional: sign in to your YouTube account in Tubeless to see your own feed."""
 if isinstance(m.get("publikApi"), dict):
     m["publikApi"]["enabled"] = False
 release = {}
@@ -79,7 +93,7 @@ for a in arts:
         sys.exit(f"{n}: publik's size or sha256 differs from the release")
 m["artifacts"] = arts
 json.dump(m, open(out, "w"), indent=2)
-print("   name:     ", m["name"]); print("   summary:  ", m["summary"])
+print("   name:     ", m["name"]); print("   summary:  ", m["summary"]); print("   slug:     ", m.get("slug")); print("   platforms:", m.get("platforms")); print("   category: ", m.get("category"))
 for a in arts: print("   download: ", a.get("name") or a.get("file"), a.get("platform"), a.get("arch"))
 PY
 
