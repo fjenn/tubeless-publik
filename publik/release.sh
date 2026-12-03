@@ -110,6 +110,7 @@ KEYS="$HOME/.android-keys/tubeless-release.properties"
 )
 apk="$(find android/build/outputs/apk/release -name '*.apk' | head -1)"
 [[ -n "$apk" ]] || die "no APK built"
+export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}"
 apksigner="$(find "${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)/apksigner"
 want="$(sed -n 's/^private const val RELEASE_KEY_SHA256 = "\([0-9a-f]*\)"/\1/p' android/src/main/kotlin/app/tubeless/android/TubeApp.kt)"
 "$apksigner" verify --print-certs "$apk" | grep -qi "SHA-256 digest: ${want}" || die "the APK is not signed with the release key"
