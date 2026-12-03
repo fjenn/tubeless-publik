@@ -1,7 +1,9 @@
+.assets/tubeless-screenshot.png
 .github/workflows/publik-release.yml
 .github/workflows/publik-sync.yml
 .github/workflows/release.yml
 AGENTS.md
+README.md
 common/src/app/tubeless/Brand.kt
 desktop/src/main/kotlin/app/tubeless/desktop/Main.kt
 desktop/src/main/kotlin/app/tubeless/desktop/publik/Publik.kt
@@ -9,13 +11,12 @@ desktop/src/main/kotlin/app/tubeless/desktop/publik/PublikGate.kt
 desktop/src/main/kotlin/app/tubeless/desktop/publik/PublikWebView.kt
 desktop/src/main/resources/publik-app-token.txt
 desktop/src/main/resources/publik-version.txt
+publik/README.md
 publik/layer-files.txt
 publik/list.sh
-publik/README.md
 publik/release.sh
 publik/sync.sh
 publik/webview/.gitignore
 publik/webview/Cargo.lock
 publik/webview/Cargo.toml
 publik/webview/src/main.rs
-README.md
