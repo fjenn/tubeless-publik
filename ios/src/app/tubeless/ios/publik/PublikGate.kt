@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSDate
@@ -48,7 +49,8 @@ import platform.Foundation.NSURLRequest
 import platform.UIKit.UIAction
 import platform.UIKit.UIApplication
 import platform.UIKit.UIBarButtonItem
-import platform.UIKit.UIModalPresentationFullScreen
+import platform.UIKit.UIWindow
+import platform.UIKit.UIWindowLevelAlert
 import platform.UIKit.UINavigationController
 import platform.UIKit.UIViewAutoresizingFlexibleHeight
 import platform.UIKit.UIViewAutoresizingFlexibleWidth
@@ -90,10 +92,17 @@ object Gate {
         return d.await()
     }
 
-    /** publik's gate (ensureSignedIn): a key for this phone and a signed-in publik account; then usage counting. */
-    suspend fun run() {
+    private val scope = kotlinx.coroutines.MainScope()
+
+    /** Starts the gate once, in its own scope (not the composition's). */
+    fun start() {
         if (started) return
         started = true
+        scope.launch { run() }
+    }
+
+    /** publik's gate (ensureSignedIn): a key for this phone and a signed-in publik account; then usage counting. */
+    private suspend fun run() {
         var signNote: String? = null
         var refused = 0
         while (true) {
@@ -117,12 +126,13 @@ object Gate {
             refused = 0
             val w = r.wallet ?: run { ask(unreachableScreen(r.message)); null } ?: continue
             if (stored.claimed != w.claimed) runCatching { Publik.save(stored.copy(claimed = w.claimed)) }
+            println("publik-gate: wallet ${r.code} claimed=${w.claimed}")
             if (!w.claimed) {
                 val a = ask(signInScreen(signNote))
                 val embed = Publik.embedUrlFor(w.embedUrl ?: stored.embedUrl, w.claimUrl ?: stored.claimUrl)
                 if (a == "sign_in") {
                     signNote = if (embed == null) SIGN_IN_NO_LINK else null
-                    if (embed != null) signIn(embed) // "done" or "closed": read GET /wallet again
+                    if (embed != null) println("publik-gate: sign-in ended: " + signIn(embed)) // "done" or "closed": read GET /wallet again
                 }
                 continue
             }
@@ -142,7 +152,9 @@ fun PublikGate(content: @Composable () -> Unit) {
         content()
         return
     }
-    LaunchedEffect(Unit) { Gate.run() }
+    // the gate runs outside the composition: a full-screen sheet over the app (the sign-in) or a recomposition must
+    // never cancel it halfway (a cancelled sign-in closed its sheet at once)
+    LaunchedEffect(Unit) { Gate.start() }
     // the simulator check: `-publik-tap-sign-in` taps Sign in with publik once it shows (no input from a script there)
     val tap = remember { "-publik-tap-sign-in" in platform.Foundation.NSProcessInfo.processInfo.arguments.map { it.toString() } }
     LaunchedEffect(Gate.screen?.id) { if (tap && Gate.screen?.id == "sign_in") { delay(1_000); Gate.press("sign_in") } }
@@ -190,11 +202,6 @@ private fun GateView(screen: GateScreen?) {
     }
 }
 
-private fun top(): UIViewController? {
-    var vc = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return null
-    while (vc.presentedViewController != null) vc = vc.presentedViewController!!
-    return vc
-}
 
 /**
  * publik's sign-in page, full screen, inside the app (PublikSignIn.tsx): a WKWebView with a data store that keeps
@@ -213,26 +220,36 @@ private suspend fun signIn(url: String): String = withContext(Dispatchers.Main) 
     var closed = false
     page.navigationItem.rightBarButtonItem = UIBarButtonItem(primaryAction = UIAction.actionWithTitle("Close", null, null) { _ -> closed = true })
     val nav = UINavigationController(rootViewController = page)
-    nav.modalPresentationStyle = UIModalPresentationFullScreen
-    val host = top() ?: return@withContext "closed"
-    val shown = CompletableDeferred<Unit>()
-    host.presentViewController(nav, animated = true) { shown.complete(Unit) }
-    shown.await()
+    // its own window over the app's: the app's root is a SwiftUI host, which may close a sheet UIKit put over it when
+    // its own state changes (the sign-in then closed by itself the moment it opened)
+    val base = UIApplication.sharedApplication.keyWindow ?: UIApplication.sharedApplication.windows.firstOrNull() as? UIWindow
+    val scene = base?.windowScene
+    if (scene == null) { println("publik-signin: no window to show the sign-in"); return@withContext "closed" }
+    val sheet = UIWindow(windowScene = scene)
+    sheet.rootViewController = nav
+    sheet.windowLevel = UIWindowLevelAlert
+    sheet.makeKeyAndVisible()
+    println("publik-signin: shown in its own window")
     w.loadRequest(NSURLRequest(uRL = NSURL(string = url)))
     val result = try {
         var r = "closed"
+        var last: String? = null
         while (!closed) {
             val now = w.URL?.absoluteString
+            if (now != last) { println("publik-signin: page ${now?.substringBefore('?')?.replace(Regex("/claim/[^/]+"), "/claim/…")}"); last = now }
             if (Publik.isEmbedDoneUrl(now)) { r = "done"; break }
             if (now != null && !now.startsWith("https://") && now != "about:blank") w.stopLoading()
             delay(250)
         }
+        println("publik-signin: end $r")
         r
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        println("publik-signin: cancelled"); throw e
     } finally {
-        val gone = CompletableDeferred<Unit>()
-        nav.dismissViewControllerAnimated(true) { gone.complete(Unit) }
-        gone.await()
         w.stopLoading()
+        sheet.hidden = true
+        sheet.rootViewController = null
+        base.makeKeyWindow()
         cfg.websiteDataStore.removeDataOfTypes(WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince = NSDate(timeIntervalSinceReferenceDate = -1.0e9)) {}
     }
     result
