@@ -23,6 +23,7 @@ import android.util.Log
 import app.tubeless.android.KeystoreSecrets
 import app.tubeless.android.R
 import org.json.JSONObject
+import app.tubeless.Brand as TubelessBrand
 import app.tubeless.ui.VERSION as APP_VERSION_MAIN
 import java.io.File
 import java.net.HttpURLConnection
@@ -55,7 +56,10 @@ object Publik {
     private val secrets by lazy { KeystoreSecrets(app) }
 
     /** Call once at start (MainActivity), before the gate. */
-    fun init(context: Context) { if (!::app.isInitialized) app = context.applicationContext }
+    fun init(context: Context) {
+        if (!::app.isInitialized) app = context.applicationContext
+        TubelessBrand.PUBLIK_VERSION = appVersion // the update check compares against the publik version
+    }
 
     /** publik's app token (committed in the repository, public by design): only pat_ tokens. */
     val appToken: String? get() = app.getString(R.string.publik_app_token).trim().takeIf { it.startsWith("pat_") }

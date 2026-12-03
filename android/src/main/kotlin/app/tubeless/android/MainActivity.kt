@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        app.tubeless.android.publik.Publik.init(this) // publik edition: Sign in with publik (publik/README.md)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         tube.platform.activity = this
@@ -87,7 +88,6 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.snapshotFlow { listOf(state.playback.video?.id, state.playback.music, state.playback.withVideo, state.casting.link != null) },
             ) { _, _ -> }.collect { if (Build.VERSION.SDK_INT >= 26) runCatching { setPictureInPictureParams(pipParams()) } }
         }
-        app.tubeless.android.publik.Publik.init(this) // publik edition: Sign in with publik (publik/README.md)
         if (intent?.getBooleanExtra("publik_self_test", false) == true) Thread { android.util.Log.i("publik", app.tubeless.android.publik.Publik.selfTest()) }.start() // publik edition
         setContent {
             // outside full screen the app stays clear of the system bars (AppFrame, shared with iOS)
@@ -101,7 +101,8 @@ class MainActivity : ComponentActivity() {
         // the media session service keeps playing in the background and shows the controls
         controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
         // the media notification; a TV has none worth asking for (and the question would take the remote's focus)
-        if (Build.VERSION.SDK_INT >= 33 && !state.platform.tv) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        // publik edition: asked once the person is past Sign in with publik, never over it
+        app.tubeless.android.publik.Gate.afterPass { if (Build.VERSION.SDK_INT >= 33 && !state.platform.tv) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
         handle(intent)
     }
 

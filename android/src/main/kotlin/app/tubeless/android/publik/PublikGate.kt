@@ -80,6 +80,11 @@ object Gate {
     private var viewEnded: CompletableDeferred<String>? = null
     private var started = false
 
+    private val waiting = mutableListOf<() -> Unit>()
+
+    /** Runs [block] once the person is signed in (now, when they are): the app's own first questions come after the gate. */
+    fun afterPass(block: () -> Unit) { if (passed) block() else waiting += block }
+
     fun press(id: String) { pressed?.complete(id) }
     fun endSignIn(result: String) { signInUrl = null; viewEnded?.complete(result) }
 
@@ -144,6 +149,7 @@ object Gate {
         screen = null
         passed = true
         Publik.startTelemetry(activity)
+        waiting.toList().also { waiting.clear() }.forEach { runCatching(it) }
     }
 }
 

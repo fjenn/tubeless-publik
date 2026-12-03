@@ -37,6 +37,11 @@ says: a `pat_` token only mints capped keys for this app.
   (logcat tag `publik`). `publik/release.sh` builds and signs it with the Android release key on the Mac
   (`~/.android-keys/tubeless-release.properties`) and adds it to the release.
 
+- **Publik-only versions update too.** `Brand.PUBLIK_VERSION` (set at start from `publik-version.txt`) is the
+  version the update check compares against, and versions compare in four parts (`Remote.kt`), so an app on
+  1.0.8 is offered 1.0.8.1, and an app on 1.0.8.1 is not offered it again. The Mac update check accepts a
+  1.0.8.1 release that carries the 1.0.8 bundle (`AutoUpdate.kt`).
+
 ## The layer
 
 Every file that differs from fjenn/tubeless is listed in `publik/layer-files.txt`. Outside `publik/`

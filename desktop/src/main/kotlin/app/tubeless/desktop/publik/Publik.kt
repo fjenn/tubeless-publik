@@ -250,6 +250,7 @@ object Publik {
      * exit 0, before any window or anything else of the app starts.
      */
     fun start() {
+        app.tubeless.Brand.PUBLIK_VERSION = appVersion // the update check compares against the publik version
         if (System.getenv("PUBLIK_SELF_TEST") != null) {
             val line = selfTestLine()
             println(line)

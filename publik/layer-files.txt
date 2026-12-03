@@ -9,6 +9,8 @@ android/src/main/kotlin/app/tubeless/android/MainActivity.kt
 android/src/main/kotlin/app/tubeless/android/publik/Publik.kt
 android/src/main/kotlin/app/tubeless/android/publik/PublikGate.kt
 common/src/app/tubeless/Brand.kt
+common/src/app/tubeless/engine/Remote.kt
+desktop/src/main/kotlin/app/tubeless/desktop/AutoUpdate.kt
 desktop/src/main/kotlin/app/tubeless/desktop/Main.kt
 desktop/src/main/kotlin/app/tubeless/desktop/publik/Publik.kt
 desktop/src/main/kotlin/app/tubeless/desktop/publik/PublikGate.kt

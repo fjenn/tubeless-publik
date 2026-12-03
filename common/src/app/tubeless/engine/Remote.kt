@@ -148,7 +148,7 @@ object Remote {
             .maxByOrNull { version(it.at("tag_name").str!!.removePrefix(tag)) }
             ?: return null
         val v = best.at("tag_name").str!!.removePrefix(tag)
-        if (version(v) <= version(current)) return null
+        if (version(v) <= version(Brand.PUBLIK_VERSION?.takeIf { newer(it, current) } ?: current)) return null // publik edition: a publik-only version (1.0.8.1) counts
         val file = pick?.let { p -> best.at("assets").arr.firstOrNull { it.at("name").str?.let(p) == true }?.at("browser_download_url").str }
         val assets = best.at("assets").arr.mapNotNull { a ->
             Asset(a.at("name").str ?: return@mapNotNull null, a.at("browser_download_url").str ?: return@mapNotNull null,
@@ -159,6 +159,7 @@ object Remote {
 
     /** "0.3.10" → comparable, so 0.3.10 sorts after 0.3.9 */
     private fun version(v: String): Long =
-        v.split('.').take(3).map { it.takeWhile(Char::isDigit).toLongOrNull() ?: 0 }
-            .let { p -> (p.getOrElse(0) { 0 } shl 32) + (p.getOrElse(1) { 0 } shl 16) + p.getOrElse(2) { 0 } }
+        // publik edition: four parts, so a publik-only version (1.0.8.1) comes after 1.0.8 and before 1.0.9
+        v.split('.').take(4).map { it.takeWhile(Char::isDigit).toLongOrNull() ?: 0 }
+            .let { p -> (p.getOrElse(0) { 0 } shl 48) + (p.getOrElse(1) { 0 } shl 32) + (p.getOrElse(2) { 0 } shl 16) + p.getOrElse(3) { 0 } }
 }

@@ -60,7 +60,7 @@ object AutoUpdate : Updater {
         runCatching { dir.mkdirs(); File(dir, "update.log").appendText("${java.time.LocalDateTime.now()} $msg\n") }
     }
 
-    override val version: String = env("TUBELESS_UPDATE_VERSION") ?: VERSION
+    override val version: String = env("TUBELESS_UPDATE_VERSION") ?: app.tubeless.Brand.PUBLIK_VERSION ?: VERSION // publik edition: publik-version.txt
 
     /** how and where this copy is installed: [target] the .app, Tubeless.exe or the AppImage; [why] when it can't update itself */
     data class Install(val kind: Kind, val target: File?, val why: String = "")
@@ -343,7 +343,8 @@ object AutoUpdate : Updater {
         val (_, pv) = run(listOf("/usr/libexec/PlistBuddy", "-c", "Print :CFBundleShortVersionString", File(app, "Contents/Info.plist").path), 30)
         val got = pv.trim()
         // the bundle's version: 0.x.y was 1.x.y inside (desktop/build.gradle.kts)
-        if (got != v && got != "1." + v.substringAfter('.')) error("the app says $got, the release $v")
+        val v3 = v.split('.').take(3).joinToString(".") // publik edition: a publik-only release (1.0.8.1) carries a 1.0.8 bundle
+        if (got != v && got != v3 && got != "1." + v.substringAfter('.')) error("the app says $got, the release $v")
     }
 
     fun teamOf(app: File): String? {
