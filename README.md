@@ -12,21 +12,23 @@
 
 <p align="center">
   YouTube without the ads. Free and open source,<br>
-  for Mac, Windows, Linux, iPhone and your browser.
+  for Mac, Windows and Linux.
 </p>
 
 <p align="center">
   <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="https://img.shields.io/github/v/release/fjenn/tubeless-publik?style=flat-square&label=release&labelColor=1b1b20&color=f7971d" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-f7971d?style=flat-square&labelColor=1b1b20" alt="License: GPL-3.0"></a>
-  <a href="#install"><img src="https://img.shields.io/badge/macOS_·_Windows_·_Linux_·_Android_·_iOS_·_browser-f7971d?style=flat-square&labelColor=1b1b20&label=platform" alt="Platforms: macOS, Windows, Linux, Android, iOS, browser"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/macOS_·_Windows_·_Linux-f7971d?style=flat-square&labelColor=1b1b20&label=platform" alt="Platforms: macOS, Windows, Linux"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="https://img.shields.io/badge/Download_Tubeless-f7971d?style=for-the-badge&logoColor=white" alt="Download Tubeless" height="44"></a>
+  <a href="https://github.com/fjenn/tubeless-publik/releases/latest/download/Tubeless-mac-universal.dmg"><img src="docs/readme/download-mac.png" alt="Download for Mac" height="66"></a>
+  <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="docs/readme/download-windows.png" alt="Download for Windows" height="66"></a>
+  <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="docs/readme/download-linux.png" alt="Download for Linux" height="66"></a>
 </p>
 
 <p align="center">
-  <sub>Mac, Windows and Linux. &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/releases/latest">All files</a> &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/issues">Report a bug</a></sub>
+  <sub>Mac: one app for Apple silicon and Intel, signed and notarized. Windows: the <code>.msi</code>; Linux: the <code>.AppImage</code> or <code>.deb</code>. &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/releases/latest">All files</a> &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/issues">Report a bug</a></sub>
 </p>
 
 <br>
@@ -84,59 +86,11 @@ Download this edition from its [latest release](https://github.com/fjenn/tubeles
 - **Linux** (x86_64, arm64): from the [latest release](https://github.com/fjenn/tubeless-publik/releases/latest),
   the `.AppImage` (make it executable and run it; updates itself) or the `.deb`
   (`sudo apt install ./Tubeless-*.deb`; updates with your system updates).
-- **Android** (8.0+, any phone or tablet): [download the APK](https://github.com/fjenn/tubeless/releases/latest/download/Tubeless-android.apk)
-  and open it; allow installs from your browser or Files app when Android asks. Updates in the app. See [below](#android).
-- **iPhone / iPad**: sideload it, see [below](#iphone-and-ipad) or [opena.tech/tubeless/iphone](https://opena.tech/tubeless/iphone).
-  Not on the App Store. Updates through AltStore / SideStore.
-- **Chrome, Edge, Brave**: add the extension with the [step-by-step guide](https://opena.tech/tubeless/web/install)
-  (about one minute). To update, download again from the guide.
-- **Safari, Firefox, any browser**: add a bookmark with the [step-by-step guide](https://opena.tech/tubeless/web/install).
-  Always the newest version.
 
 > [!NOTE]
 > **Windows:** the installer isn't code-signed yet. The first time, Edge may say the file *isn't
 > commonly downloaded*: open the **...** menu next to it, choose **Keep**, then **Keep anyway**. If
 > SmartScreen shows "Windows protected your PC", click **More info**, then **Run anyway**.
-
-### Android
-
-Tubeless isn't on Google Play, so you install the APK yourself. It needs Android 8.0 or later and runs on
-every phone, tablet and CPU (one universal APK).
-
-1. Download [`Tubeless-android.apk`](https://github.com/fjenn/tubeless/releases/latest/download/Tubeless-android.apk)
-   on your phone (the same file as `Tubeless-release-<version>.apk` in each [release](https://github.com/fjenn/tubeless/releases/latest)).
-2. Open it. The first time, Android asks to allow installing unknown apps from your browser or Files app:
-   tap **Settings**, turn on **Allow from this source**, go back and tap **Install**.
-3. Updates: Tubeless checks GitHub when it opens and offers each new version (turn it off in Settings > About).
-   Every release is signed with the same key, so it installs over the old one and keeps your data.
-
-Prefer an update manager? [Obtainium](https://obtainium.imranr.dev) works too: add
-`https://github.com/fjenn/tubeless` and set the APK filter to `Tubeless-release-.*\.apk`.
-
-Signing certificate SHA-256 (to check the APK with `apksigner verify --print-certs`):
-`7ed9688c4204426295f9f0c7fcc5a25972d972b1ffe47f9e9f478d745fd7d8b9`
-
-### iPhone and iPad
-
-Tubeless isn't on the App Store, so you install it yourself. It needs iOS 16 or later.
-
-- **AltStore or SideStore:** add this source, then install Tubeless from it. Updates show up there too.
-  ```
-  https://github.com/fjenn/tubeless/releases/latest/download/altstore.json
-  ```
-- **Sideloadly** (from a Mac or PC): download
-  [`Tubeless-ios.ipa`](https://github.com/fjenn/tubeless/releases/latest/download/Tubeless-ios.ipa),
-  drop it into [Sideloadly](https://sideloadly.io) with your iPhone connected, then trust the app in
-  Settings > General > VPN & Device Management.
-
-With a free Apple ID, sideloaded apps need a refresh every 7 days; [AltStore](https://altstore.io) and
-[SideStore](https://sidestore.io) do that for you.
-
-### Extension and bookmark
-
-The [install page](https://opena.tech/tubeless/web/install) shows only the steps for the browser you
-open it in. Both run Tubeless right inside your browser and use the YouTube account you're already
-signed in with there. The bookmark always loads the newest version, so there is nothing to update.
 
 ## How it works and privacy
 
