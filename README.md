@@ -16,17 +16,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/fjenn/tubeless/releases/latest"><img src="https://img.shields.io/github/v/release/fjenn/tubeless?style=flat-square&label=release&labelColor=1b1b20&color=f7971d" alt="Latest release"></a>
+  <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="https://img.shields.io/github/v/release/fjenn/tubeless-publik?style=flat-square&label=release&labelColor=1b1b20&color=f7971d" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-f7971d?style=flat-square&labelColor=1b1b20" alt="License: GPL-3.0"></a>
   <a href="#install"><img src="https://img.shields.io/badge/macOS_·_Windows_·_Linux_·_iOS_·_browser-f7971d?style=flat-square&labelColor=1b1b20&label=platform" alt="Platforms: macOS, Windows, Linux, iOS, browser"></a>
 </p>
 
 <p align="center">
-  <a href="https://opena.tech/tubeless"><img src="https://img.shields.io/badge/Download_Tubeless-f7971d?style=for-the-badge&logoColor=white" alt="Download Tubeless" height="44"></a>
+  <a href="https://publikhq.com/tubeless"><img src="https://img.shields.io/badge/Download_Tubeless-f7971d?style=for-the-badge&logoColor=white" alt="Download Tubeless" height="44"></a>
 </p>
 
 <p align="center">
-  <sub>The page picks the right file for your computer. &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless/releases/latest">All files</a> &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless/issues">Report a bug</a></sub>
+  <sub>Mac, Windows and Linux. &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/releases/latest">All files</a> &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/issues">Report a bug</a></sub>
 </p>
 
 <br>
@@ -75,13 +75,13 @@ install add-ons for.
 
 ## Install
 
-The easy way: **[opena.tech/tubeless](https://opena.tech/tubeless)** detects your system and gives you the right download.
+The easy way: **[publikhq.com/tubeless](https://publikhq.com/tubeless)** gives you the right download for this edition.
 
-- **Mac** (Apple silicon and Intel, macOS 15+): [download the DMG](https://github.com/fjenn/tubeless/releases/latest/download/Tubeless-mac-universal.dmg),
+- **Mac** (Apple silicon and Intel, macOS 15+): [download the DMG](https://github.com/fjenn/tubeless-publik/releases/latest/download/Tubeless-mac-universal.dmg),
   open it and drag Tubeless to Applications. Signed and notarized by Apple. Updates itself.
-- **Windows** (x64): run the `.msi` from the [latest release](https://github.com/fjenn/tubeless/releases/latest).
+- **Windows** (x64): run the `.msi` from the [latest release](https://github.com/fjenn/tubeless-publik/releases/latest).
   Updates itself. See the note below.
-- **Linux** (x86_64, arm64): from the [latest release](https://github.com/fjenn/tubeless/releases/latest),
+- **Linux** (x86_64, arm64): from the [latest release](https://github.com/fjenn/tubeless-publik/releases/latest),
   the `.AppImage` (make it executable and run it; updates itself) or the `.deb`
   (`sudo apt install ./Tubeless-*.deb`; updates with your system updates).
 - **iPhone / iPad**: sideload it, see [below](#iphone-and-ipad) or [opena.tech/tubeless/iphone](https://opena.tech/tubeless/iphone).
