@@ -59,7 +59,7 @@ interface Platform {
     fun installUpdate(url: String, progress: (Float) -> Unit, done: (Boolean) -> Unit): Boolean = false
     /** desktop: the app updates itself (desktop/AutoUpdate.kt); null elsewhere */
     val updater: Updater? get() = null
-    /** Android: signed with the release key (Tubeless-release-*.apk, IzzyOnDroid) rather than the debug key of Tubeless-*.apk */
+    /** Android: signed with the release key (Tubeless-release-*.apk, Tubeless-android.apk) rather than a debug key */
     val releaseKey: Boolean get() = false
     /** iPad: the YouTube engine (engine.js) is updated on its own; its version, null elsewhere */
     fun engineVersion(): Int? = null

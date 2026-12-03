@@ -61,7 +61,7 @@ const bookmarklet = "javascript:" + encodeURIComponent(readFileSync(join(here, "
 const RELEASES = "https://github.com/fjenn/tubeless/releases";
 const extZip = process.env.EXT_ZIP || join(root, `extension/dist/tubeless-${version}-chrome.zip`);
 const ext = { releases: RELEASES, chrome: null, firefox: null, version };
-if (existsSync(extZip)) { cpSync(extZip, join(out, "Tubeless.zip")); ext.chrome = "Tubeless.zip"; }
+if (existsSync(extZip)) { cpSync(extZip, join(out, "Tubeless.zip")); ext.chrome = process.env.EXT_HREF || "Tubeless.zip"; }
 if (process.env.FIREFOX_XPI && existsSync(process.env.FIREFOX_XPI)) { cpSync(process.env.FIREFOX_XPI, join(out, "Tubeless.xpi")); ext.firefox = "Tubeless.xpi"; }
 console.log(`extension on the site: chrome ${ext.chrome ? "yes" : "no (releases link)"}, firefox ${ext.firefox ? "signed xpi" : "no (bookmark)"}`);
 writeFileSync(join(out, "youtube.html"), readFileSync(join(here, "youtube.html"), "utf8").replace("__BOOKMARKLET__", bookmarklet).replace("__EXT__", JSON.stringify(ext)));

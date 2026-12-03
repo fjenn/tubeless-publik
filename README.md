@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="https://img.shields.io/github/v/release/fjenn/tubeless-publik?style=flat-square&label=release&labelColor=1b1b20&color=f7971d" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-f7971d?style=flat-square&labelColor=1b1b20" alt="License: GPL-3.0"></a>
-  <a href="#install"><img src="https://img.shields.io/badge/macOS_·_Windows_·_Linux_·_iOS_·_browser-f7971d?style=flat-square&labelColor=1b1b20&label=platform" alt="Platforms: macOS, Windows, Linux, iOS, browser"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/macOS_·_Windows_·_Linux_·_Android_·_iOS_·_browser-f7971d?style=flat-square&labelColor=1b1b20&label=platform" alt="Platforms: macOS, Windows, Linux, Android, iOS, browser"></a>
 </p>
 
 <p align="center">
@@ -84,6 +84,8 @@ Download this edition from its [latest release](https://github.com/fjenn/tubeles
 - **Linux** (x86_64, arm64): from the [latest release](https://github.com/fjenn/tubeless-publik/releases/latest),
   the `.AppImage` (make it executable and run it; updates itself) or the `.deb`
   (`sudo apt install ./Tubeless-*.deb`; updates with your system updates).
+- **Android** (8.0+, any phone or tablet): [download the APK](https://github.com/fjenn/tubeless/releases/latest/download/Tubeless-android.apk)
+  and open it; allow installs from your browser or Files app when Android asks. Updates in the app. See [below](#android).
 - **iPhone / iPad**: sideload it, see [below](#iphone-and-ipad) or [opena.tech/tubeless/iphone](https://opena.tech/tubeless/iphone).
   Not on the App Store. Updates through AltStore / SideStore.
 - **Chrome, Edge, Brave**: add the extension with the [step-by-step guide](https://opena.tech/tubeless/web/install)
@@ -95,6 +97,24 @@ Download this edition from its [latest release](https://github.com/fjenn/tubeles
 > **Windows:** the installer isn't code-signed yet. The first time, Edge may say the file *isn't
 > commonly downloaded*: open the **...** menu next to it, choose **Keep**, then **Keep anyway**. If
 > SmartScreen shows "Windows protected your PC", click **More info**, then **Run anyway**.
+
+### Android
+
+Tubeless isn't on Google Play, so you install the APK yourself. It needs Android 8.0 or later and runs on
+every phone, tablet and CPU (one universal APK).
+
+1. Download [`Tubeless-android.apk`](https://github.com/fjenn/tubeless/releases/latest/download/Tubeless-android.apk)
+   on your phone (the same file as `Tubeless-release-<version>.apk` in each [release](https://github.com/fjenn/tubeless/releases/latest)).
+2. Open it. The first time, Android asks to allow installing unknown apps from your browser or Files app:
+   tap **Settings**, turn on **Allow from this source**, go back and tap **Install**.
+3. Updates: Tubeless checks GitHub when it opens and offers each new version (turn it off in Settings > About).
+   Every release is signed with the same key, so it installs over the old one and keeps your data.
+
+Prefer an update manager? [Obtainium](https://obtainium.imranr.dev) works too: add
+`https://github.com/fjenn/tubeless` and set the APK filter to `Tubeless-release-.*\.apk`.
+
+Signing certificate SHA-256 (to check the APK with `apksigner verify --print-certs`):
+`7ed9688c4204426295f9f0c7fcc5a25972d972b1ffe47f9e9f478d745fd7d8b9`
 
 ### iPhone and iPad
 
@@ -156,7 +176,7 @@ APPLE_TEAM_ID=<your team id> xcodebuild -project Tubeless.xcodeproj -scheme Tube
 
 The CI workflows ([`ci.yml`](.github/workflows/ci.yml), [`release.yml`](.github/workflows/release.yml))
 show the exact steps for every platform. Without signing secrets, `release.yml` builds ad-hoc signed
-macOS apps and unsigned Windows and iOS files.
+macOS apps, unsigned Windows and iOS files and a debug-key Android APK.
 
 ## Contributing
 

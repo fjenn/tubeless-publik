@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.tubeless.data.JsonFile
+import app.tubeless.engine.AudioPick
 import app.tubeless.engine.Caption
 import app.tubeless.engine.Format
 import app.tubeless.engine.Net
@@ -313,14 +314,20 @@ class Offline(private val app: AppState) {
         // a resumed download keeps the formats it started with (its partial files are of them)
         val video = s.video.firstOrNull { q.videoItag != 0 && it.itag == q.videoItag && it.indexRange != null }
             ?: pickVideoFormat(s.video, q.height, q.codec) ?: error(tr("This video can't be downloaded"))
+        // the sound the player would choose (the same rule as iOS): the track picked in the dialog, else the original,
+        // or the dub in your language (Playback.audioLangFor / AudioPick.preferred)
+        val track = q.track ?: AudioPick.track(s.audio.filter { it.indexRange != null }, app.playback.audioLangFor(s)).firstOrNull()?.audioTrack
         val audio = s.audio.firstOrNull { q.audioItag != 0 && it.itag == q.audioItag && it.indexRange != null }
-            ?: pickAudioFormat(s.audio, video, q.track) ?: error(tr("This video can't be downloaded"))
+            ?: pickAudioFormat(s.audio, video, track) ?: error(tr("This video can't be downloaded"))
         val folder = File(dir, q.id).apply { mkdirs() }
         if (video.itag != q.videoItag || audio.itag != q.audioItag) {
             folder.listFiles()?.forEach { it.delete() }
             files.edit(q.id) { it.copy(videoItag = video.itag, audioItag = audio.itag) }
         }
         val title = s.title.ifEmpty { q.title }
+        OfflineEvents.log("download_formats", "videoId" to q.id, "video" to video.itag, "height" to video.height, "codec" to video.codecs,
+            "audio" to audio.itag, "audioLang" to (audio.audioLang ?: ""), "audioName" to (audio.audioTrackName ?: ""),
+            "tracks" to s.audio.mapNotNull { it.audioLang }.distinct().size, "client" to s.client)
         app.scope.launch { pending[q.id]?.let { if (it.title != title) pending[q.id] = it.copy(title = title) } }
         // the captions, cleaned as the player shows them; without them the video is still saved
         val caps = captionsFor(s, q.captions).mapIndexedNotNull { i, c ->
@@ -360,7 +367,9 @@ class Offline(private val app: AppState) {
             id = q.id, title = title, author = s.author.ifEmpty { q.author },
             channelId = s.channelId.ifEmpty { q.channelId }, lengthSec = s.lengthSec.takeIf { it > 0 } ?: q.lengthSec,
             video = saved(video, vSize, vName), audio = saved(audio, aSize, aName), at = System.currentTimeMillis() / 1000,
-            audioName = if (q.track != null && audio.audioTrack == q.track) audio.audioTrackName ?: audio.audioLang ?: "" else "",
+            audioName = AudioPick.originalLang(s.audio).let { o ->
+                if (audio.audioLang != null && o != null && !audio.audioLang.equals(o, true)) audio.audioTrackName ?: audio.audioLang ?: "" else ""
+            },
             caption = caps.firstOrNull(), captions = caps, chapters = chapters, description = s.description, thumb = thumb,
             smart = q.smart, short = q.short,
         )

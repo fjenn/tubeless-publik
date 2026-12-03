@@ -131,12 +131,13 @@ class AppState(val platform: Platform, val store: Store) {
             val up = platform.updater
             // one release per version (v*) carries every platform's file
             // Android: the APK signed with the same key as this one, or the system refuses it
-            // ("App not installed"): Tubeless-release-*.apk for the release key, Tubeless-*.apk otherwise
+            // ("App not installed"): Tubeless-release-<v>.apk for the release key (Tubeless-android.apk is the same
+            // file); a debug-key build (Tubeless-<v>-debugkey.apk, never released) has nothing it can update to
             val pick: ((String) -> Boolean)? = when {
                 up != null -> up::pick
                 platform.name != "android" -> null
                 platform.releaseKey -> { n: String -> n.startsWith("Tubeless-release-") && n.endsWith(".apk") }
-                else -> { n: String -> n.endsWith(".apk") && !n.startsWith("Tubeless-release-") }
+                else -> { n: String -> n.endsWith("-debugkey.apk") }
             }
             val r = Remote.newerReleaseWhere("v", up?.version ?: VERSION, pick)
             if (r == null || up?.managed == true) { if (!quiet) toast(tr("Tubeless is up to date")); return@launch }

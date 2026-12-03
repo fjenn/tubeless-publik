@@ -50,7 +50,7 @@ targets:
         # App Store / TestFlight (scripts/release-ios-testflight.sh): automatic signing for this
         # team; CI's simulator build passes CODE_SIGNING_ALLOWED=NO. Bump CURRENT_PROJECT_VERSION
         # for every upload (the script does it).
-        MARKETING_VERSION: "1.0.7"
-        CURRENT_PROJECT_VERSION: "11"
+        MARKETING_VERSION: "1.0.8"
+        CURRENT_PROJECT_VERSION: "12"
         DEVELOPMENT_TEAM: "$(APPLE_TEAM_ID)"
         CODE_SIGN_STYLE: Automatic

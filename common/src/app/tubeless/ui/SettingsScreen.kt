@@ -99,7 +99,7 @@ val UNDER_PARTS = listOf(
 )
 
 /** the version the app says it is (update check, What's new): must equal app.version in gradle.properties (release.yml checks) */
-const val VERSION = "1.0.7"
+const val VERSION = "1.0.8"
 
 /** Settings' categories, as cards on its first page: key, icon, title, what is inside */
 private class Cat(val key: String, val icon: Symbol, val title: String, val sub: String)

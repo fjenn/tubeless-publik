@@ -33,6 +33,9 @@ if [ -z "${FIREFOX_XPI:-}" ] && command -v gh >/dev/null && gh release download 
 fi
 export FIREFOX_XPI="${FIREFOX_XPI:-}"
 
+# opena.tech counts the zip download: the button goes through its counting route
+export EXT_HREF=/download/tubeless-extension
+
 # 3. the site, then into the opena repo (Cloudflare's per-file limit is 25 MiB)
 OUT="$TMP/site" node site/build.mjs
 rm -f "$TMP/site/.nojekyll"

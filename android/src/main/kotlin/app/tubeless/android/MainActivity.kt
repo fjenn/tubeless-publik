@@ -116,6 +116,26 @@ class MainActivity : ComponentActivity() {
             state.scope.launch(kotlinx.coroutines.Dispatchers.IO) { app.tubeless.engine.sabrCheck(check) { android.util.Log.i("THSABR", it) } }
             return
         }
+        // developer builds, the iOS simulator's launch switches (Main.kt) as extras, for side-by-side checks:
+        // adb shell am start -n <app>/app.tubeless.android.MainActivity --es go downloads|history|subs|library|settings|<page>
+        //   --es open <video id> | --es search <query> | --ez shorts true | --el shortswipe <ms>
+        if (i != null && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            i.getStringExtra("open")?.let { id -> state.watch(Video(id, "")) }
+            i.getStringExtra("search")?.let { q -> state.go(Screen.Search(q)) }
+            if (i.getBooleanExtra("shorts", false)) state.go(Screen.Shorts)
+            i.getLongExtra("shortswipe", 0L).takeIf { it > 0 }?.let { app.tubeless.ui.E2E.shortsSwipeMs = it }
+            i.getStringExtra("go")?.let { p ->
+                when (p) {
+                    "subs" -> state.go(Screen.Subs)
+                    "library" -> state.go(Screen.Library)
+                    "music" -> state.go(Screen.Music)
+                    "settings" -> state.go(Screen.Settings)
+                    "downloads" -> state.go(Screen.Downloads)
+                    "history" -> state.go(Screen.History)
+                    else -> { state.go(Screen.Settings); state.go(Screen.SettingsPage(p)) }
+                }
+            }
+        }
         val text = when (i?.action) {
             Intent.ACTION_VIEW -> i.dataString
             Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)

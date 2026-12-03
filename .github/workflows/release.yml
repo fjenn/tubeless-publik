@@ -6,10 +6,11 @@ name: Release
 #   Actions → Release → Run workflow, tag v<app.version>   (no tag: a dry run that only uploads build artifacts)
 #
 # Tags are v<app.version from gradle.properties>; the app's update check (Remote.kt) looks for exactly
-# that prefix. Released today: Linux (AppImage, .deb) and the browser extension; the macOS DMGs go in
-# when they are Developer ID signed + notarized (here with the secrets, or signed on a Mac with
-# packaging/macos/sign-dmg.sh and uploaded to the draft). Windows, Android and iOS are built but not
-# released yet (signing pending). Files:
+# that prefix. Released here: Linux (AppImage, .deb), the browser extension and the release-key Android
+# APK; the macOS DMGs go in when they are Developer ID signed + notarized (here with the secrets, or signed
+# on a Mac with packaging/macos/sign-dmg.sh and uploaded to the draft). Windows and iOS are built here and
+# added to the draft by hand. SHA256SUMS covers every file this run attaches (merged into one already
+# there). Files:
 #   mac        Tubeless-<v>-mac-universal.dmg      one app for Apple silicon + Intel (packaging/macos/make-universal.sh),
 #              + Tubeless-mac-universal.dmg        Developer ID signed + notarized when the secrets are set, ad hoc
 #                (the same file, a stable name)    otherwise (packaging/macos/sign-dmg.sh). Without the secrets: sign
@@ -17,7 +18,11 @@ name: Release
 #   windows    Tubeless-<v>-win-x64.msi (+ portable .zip)      unsigned (SignPath/Azure signing: later)
 #   linux      Tubeless-<v>-linux-{x86_64,aarch64}.AppImage, .deb, .rpm; Tubeless-<v>-linux-x86_64.flatpak;
 #              .snap per arch (best effort, Snap Store upload when SNAPCRAFT_STORE_CREDENTIALS is set)
-#   android    Tubeless-release-<v>.apk            release-signed with the repo keystore secrets
+#   android    Tubeless-release-<v>.apk            release-signed with the repo keystore secrets (universal: no native
+#              + Tubeless-android.apk              code), the in-app updater's file; the stable name is the same file
+#                                                 for .../releases/latest/download/Tubeless-android.apk. Key: on the
+#                                                 release Mac in ~/.android-keys/tubeless-release.{jks,properties};
+#                                                 its certificate SHA-256 is RELEASE_KEY_SHA256 in android TubeApp.kt
 #   ios        Tubeless-<v>-ios.ipa (unsigned; AltStore/SideStore sign it) + altstore.json (the source:
 #              https://github.com/<repo>/releases/latest/download/altstore.json)
 #   extension  Tubeless-<v>-chrome.zip (Load unpacked), Tubeless-<v>-firefox.xpi (signed unlisted on AMO when
@@ -388,6 +393,7 @@ jobs:
     timeout-minutes: 45
     env:
       VERSION: ${{ needs.meta.outputs.version }}
+      TAG: ${{ needs.meta.outputs.tag }}
       HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
     steps:
       - uses: actions/checkout@v4
@@ -416,9 +422,20 @@ jobs:
           apk=$(find android/build/outputs/apk/release -name '*.apk' | head -1)
           # "Tubeless-release-": the in-app updater of a release-key install looks for that prefix
           if [ "$HAS_KEY" = true ]; then out="Tubeless-release-$VERSION.apk"
+          elif [ -n "$TAG" ]; then echo "::error::no ANDROID_KEYSTORE_B64 secret: a release needs the release-key APK (debug-key APKs cannot update a release install)"; exit 1
           else out="Tubeless-$VERSION-debugkey.apk"; echo "::warning::no ANDROID_KEYSTORE_B64 secret: the APK is signed with a throwaway debug key and cannot update a release install"; fi
           cp "$apk" "$out"
-          "$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)/apksigner" verify --print-certs "$out" | head -3
+          apksigner="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)/apksigner"
+          "$apksigner" verify --print-certs "$out" | tee certs.txt | head -3
+          if [ "$HAS_KEY" = true ]; then
+            # the app trusts exactly this certificate for its updates (TubeApp.kt RELEASE_KEY_SHA256)
+            want=$(sed -n 's/^private const val RELEASE_KEY_SHA256 = "\([0-9a-f]*\)"/\1/p' android/src/main/kotlin/app/tubeless/android/TubeApp.kt)
+            got=$(sed -n 's/^.*[Ss]igner.*: certificate SHA-256 digest: //p; s/^Signer #1 certificate SHA-256 digest: //p' certs.txt | head -1)
+            if [ -z "$want" ] || [ "$got" != "$want" ]; then
+              echo "::error::$out is signed with certificate $got, not the release key ($want, TubeApp.kt): debug or wrong key"; exit 1
+            fi
+            echo "release key OK: $got"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -518,8 +535,9 @@ jobs:
             Tubeless-*.xpi
 
   publish:
-    needs: [meta, mac, linux, extension]
-    # released files: Linux (AppImage, .deb) and the extension; the macOS DMGs only when Developer ID signed here
+    needs: [meta, mac, linux, extension, android]
+    # released files: Linux (AppImage, .deb), the extension, the release-key APK; the macOS DMGs only when
+    # Developer ID signed here. A failed Android build leaves the APK out (with an error), never the release.
     if: ${{ !cancelled() && needs.meta.outputs.tag != '' && needs.linux.result == 'success' && needs.extension.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -539,6 +557,17 @@ jobs:
           mkdir -p files
           find dl/linux-* -type f \( -name 'Tubeless-*.AppImage' -o -name 'Tubeless-*.deb' \) -exec cp {} files/ \;
           find dl/extension -type f \( -name 'Tubeless-*-chrome.zip' -o -name 'Tubeless-*.xpi' \) -exec cp {} files/ \;
+          if [ "${{ needs.android.result }}" = success ]; then
+            apk="dl/android/Tubeless-release-$VERSION.apk"
+            if [ ! -f "$apk" ]; then echo "::error::no release-key APK ($apk) in the android artifact (debug key?): not attached"; ls dl/android || true
+            else
+              cp "$apk" files/
+              # the same file under a name that never changes: .../releases/latest/download/Tubeless-android.apk
+              cp "$apk" files/Tubeless-android.apk
+            fi
+          else
+            echo "::error::the android job did not succeed (${{ needs.android.result }}): the release has no APK"
+          fi
           if [ "$SIGNED_MAC" = true ]; then
             cp "dl/mac/Tubeless-$VERSION-mac-universal.dmg" files/
             # the same file under a name that never changes: .../releases/latest/download/Tubeless-mac-universal.dmg
@@ -553,4 +582,15 @@ jobs:
             gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Tubeless $VERSION" \
               --notes "${notes:-Tubeless $VERSION}" files/*
           fi
-          echo "::notice::draft release $TAG ready: add the signed DMGs if they are not in, update SHA256SUMS.txt, then publish it"
+      - name: SHA256SUMS
+        run: |
+          # "<sha256>  <name>" per file (engine UpdateFiles.parseSums); merged into one already in the release
+          mkdir -p sums
+          gh release download "$TAG" -p SHA256SUMS -D sums 2>/dev/null || true
+          touch sums/SHA256SUMS
+          (cd files && sha256sum -- *) > sums/new
+          awk 'NR==FNR { n[$2]=1; print; next } !($2 in n)' sums/new sums/SHA256SUMS | sort -k2 > sums/out
+          mv sums/out sums/SHA256SUMS
+          cat sums/SHA256SUMS
+          gh release upload "$TAG" sums/SHA256SUMS --clobber
+          echo "::notice::draft release $TAG ready: add the signed DMGs if they are not in (and their SHA256SUMS lines), then publish it"

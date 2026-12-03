@@ -47,6 +47,9 @@ import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
+import androidx.media3.exoplayer.source.preload.TargetPreloadStatusControl
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -110,12 +113,18 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
             (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
     }
 
-    val exo: ExoPlayer = ExoPlayer.Builder(ctx)
+    /** the track selectors made for the player and the preload manager (the last one is the preload manager's, see [preloads]) */
+    private val selectors = ArrayList<DefaultTrackSelector>()
+
+    /**
+     * Shorts: the next and previous Short buffered ahead (media3's preload manager, made for short-form feeds), so a
+     * swipe starts at once as on iOS. It shares the player's load control, bandwidth meter and playback thread.
+     */
+    private val preloadBuilder = DefaultPreloadManager.Builder(ctx, TargetPreloadStatusControl<Int> {
+        DefaultPreloadManager.Status(DefaultPreloadManager.Status.STAGE_LOADED_FOR_DURATION_MS, 3_000L)
+    })
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-        .setHandleAudioBecomingNoisy(true)
-        .setSeekBackIncrementMs(10_000)
-        .setSeekForwardIncrementMs(10_000)
+        .setTrackSelectorFactory { c -> DefaultTrackSelector(c).also { selectors += it } }
         // read far ahead (up to 5 minutes, within ExoPlayer's memory budget) so a slow patch of network doesn't stop the video;
         // Settings → Read further ahead: up to 20 minutes, with up to 400 MB for it (150 MB on a TV: many have little memory)
         .setLoadControl(
@@ -129,7 +138,22 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                 }
                 .build(),
         )
-        .build()
+
+    val exo: ExoPlayer = preloadBuilder.buildExoPlayer(ExoPlayer.Builder(ctx)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        .setHandleAudioBecomingNoisy(true)
+        .setSeekBackIncrementMs(10_000)
+        .setSeekForwardIncrementMs(10_000))
+
+    private val preloads: DefaultPreloadManager = preloadBuilder.build()
+    private val preloadSelector: DefaultTrackSelector? = selectors.lastOrNull()?.takeIf { selectors.size > 1 }
+    /** the Shorts buffered ahead: video id → its media item (the preload manager's key) */
+    private val preloaded = HashMap<String, MediaItem>()
+    /** the order they were asked in (the preload manager buffers the nearest to [preloadAt] first) */
+    private val preloadRank = HashMap<String, Int>()
+    private var preloadAt = 0
+    /** the first Short, buffered while Home shows ([PlayOptions.standby]): kept through other videos until played */
+    private var standbyId: String? = null
 
     private var stream: Stream? = null
     private var opts = PlayOptions()
@@ -193,6 +217,10 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         if (Build.VERSION.SDK_INT >= 29) c.isHardwareAccelerated
         else c.name.lowercase().let { !it.startsWith("omx.google.") && !it.startsWith("c2.android.") && !it.contains(".sw.") }
 
+    /** frames dropped since the video started (Stats for nerds) */
+    private var dropped = 0
+    /** the video whose sound went to the E2E log */
+    private var audioLogged: String? = null
     private var refreshedId: String? = null
     private var refreshedAt = 0L
 
@@ -203,6 +231,18 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         exo.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) = sync()
             override fun onCues(cueGroup: CueGroup) { captions?.setCues(placed(cueGroup.cues)) }
+            // the new video's first frame is on the surface: the thumbnail over it (PictureCover) can go
+            override fun onRenderedFirstFrame() { if (st.value.awaitingPicture) st.update { it.copy(awaitingPicture = false) } }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                // the E2E log: the sound picked (as iOS: its language, YouTube's name for it, saved or streamed)
+                val s = stream ?: return
+                if (audioLogged == s.id) return
+                val a = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }
+                val sel = a.firstOrNull { it.isSelected }?.getTrackFormat(0) ?: return
+                audioLogged = s.id
+                app.tubeless.ui.E2E.log("audio_pick", "videoId" to s.id, "lang" to (sel.language ?: ""), "name" to (sel.label ?: ""),
+                    "offline" to (s.client == "offline"), "choices" to a.size)
+            }
             override fun onPlayerError(error: PlaybackException) {
                 st.update { it.copy(error = error.message ?: error.errorCodeName) }
                 // stream URLs expire after a few hours: fetch fresh ones and carry on
@@ -224,6 +264,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         exo.addAnalyticsListener(object : AnalyticsListener {
             // a new audio session: the sound effects move onto it
             override fun onAudioSessionIdChanged(t: AnalyticsListener.EventTime, audioSessionId: Int) = fx.rebuild()
+            override fun onDroppedVideoFrames(t: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) { dropped += droppedFrames }
             // YouTube often turns down its machine translations (HTTP 429): then the track as it is
             override fun onLoadError(t: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData, error: IOException, wasCanceled: Boolean) {
                 // side-loaded subtitles load as a plain file (track type unknown): tell them by the address
@@ -296,6 +337,9 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         val audio = exo.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }
         val languages = audio.mapNotNull { g -> g.getTrackFormat(0).let { f -> f.language?.let { l -> l to (f.label ?: l) } } }.distinctBy { it.first }
         val playingLang = audio.firstOrNull { it.isSelected }?.getTrackFormat(0)?.language
+        // what is on screen now (QUALITY): the format the player is rendering; Dash names each representation by its itag
+        val vf = exo.videoFormat
+        val pos = exo.currentPosition
         st.update {
             it.copy(
                 videoId = stream?.id,
@@ -313,6 +357,14 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                 audioTracks = languages,
                 audioTrack = playingLang,
                 error = if (exo.playerError == null) null else it.error,
+                nowHeight = vf?.height?.takeIf { h -> h > 0 } ?: 0,
+                nowFps = vf?.frameRate?.takeIf { f -> f > 0 }?.let { f -> kotlin.math.round(f).toInt() } ?: 0,
+                nowItag = vf?.id?.toIntOrNull() ?: 0,
+                nowCodec = vf?.codecs?.let { c -> app.tubeless.engine.Format(0, "", "", c).codecFamily } ?: "",
+                nowKbps = vf?.bitrate?.takeIf { b -> b > 0 }?.let { b -> b / 1000 } ?: 0,
+                dropped = if (stream == null) -1 else dropped,
+                // should the first-frame call never come (a surface that isn't drawn), once the picture has clearly moved
+                awaitingPicture = it.awaitingPicture && !(exo.isPlaying && pos > startedFrom + 1_500),
             )
         }
     }
@@ -320,13 +372,19 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
     override fun load(s: Stream, o: PlayOptions) {
         // the language Playback chose (the original, or a dub in yours: AudioPick.preferred); the same video again (fresh stream URLs) keeps its own
         val audioLang = o.audioLang ?: exo.trackSelectionParameters.preferredAudioLanguages.firstOrNull()?.takeIf { stream?.id == s.id }
+        // another video on the surface: its old frame stays covered by the new one's thumbnail until the first frame (iOS does the same)
+        val other = stream?.id != s.id
         stream = s
         opts = o
         caption = o.captions
         translateTo = if (o.captions != null && o.captionLang != null && o.captions.lang.substringBefore('-') != o.captionLang) o.captionLang else null
         loadedCaption = caption ?: o.standbyCaption
         loadedTranslate = if (caption != null) translateTo else o.standbyTranslate
-        st.value = PlayerState(videoId = s.id, buffering = true, speed = o.speed, captions = caption, captionsTranslated = translateTo)
+        dropped = 0
+        startedFrom = o.startMs
+        if (other) audioLogged = null
+        st.value = PlayerState(videoId = s.id, buffering = true, speed = o.speed, captions = caption, captionsTranslated = translateTo,
+            awaitingPicture = other && !car && !o.audioOnly)
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setMinVideoSize(0, 0)
             .setMaxVideoSize(Int.MAX_VALUE, o.maxHeight)
@@ -335,14 +393,58 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, caption == null)
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, car || o.audioOnly)
             .build()
-        exo.setMediaItem(item(s), o.startMs)
+        // a Short buffered ahead (preload) plays from what it has: its first frame comes at once
+        val pre = preloaded[s.id]?.takeIf { loadedCaption == null && !car && !o.audioOnly }?.let { preloads.getMediaSource(it) }
+        if (s.id == standbyId) standbyId = null
+        if (pre != null) {
+            exo.setMediaSource(pre, o.startMs)
+            preloadAt = preloadRank[s.id] ?: preloadAt
+            preloads.setCurrentPlayingIndex(preloadAt)
+            preloads.invalidate()
+        } else exo.setMediaItem(item(s), o.startMs)
+        if (s.client == "offline") app.tubeless.ui.E2E.log("player_item", "videoId" to s.id, "scheme" to "file",
+            "file" to (s.video.firstOrNull()?.url ?: "").substringAfterLast('/'))
+        app.tubeless.ui.E2E.log("player_load", "videoId" to s.id, "preloaded" to (pre != null))
         exo.repeatMode = if (o.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         exo.playbackParameters = PlaybackParameters(o.speed)
         exo.prepare()
         exo.playWhenReady = o.autoplay
     }
 
-    private fun item(s: Stream): MediaItem {
+    private var startedFrom = 0L
+    private val lowRam by lazy { (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice }
+
+    override fun preload(s: Stream, o: PlayOptions) {
+        // a TV or a low-RAM phone keeps one video in memory at a time; a live stream or a car has nothing to gain.
+        // (Not [weak] as such: a 192-256 MB app heap is common on phones, and 3 s of three Shorts is a few MB.)
+        if (tv || lowRam || car || s.live || s.video.isEmpty()) return
+        if (o.standby) {
+            standbyId?.takeIf { it != s.id }?.let { old -> preloaded.remove(old)?.let { preloads.remove(it) }; preloadRank.remove(old) }
+            standbyId = s.id
+        }
+        if (s.id in preloaded || s.id == stream?.id) return
+        // the preload picks the tracks the player will: the same height cap and sound
+        preloadSelector?.let { sel ->
+            sel.setParameters(sel.buildUponParameters().setMaxVideoSize(Int.MAX_VALUE, o.maxHeight).setPreferredAudioLanguage(o.audioLang))
+        }
+        val m = item(s, o, null, null)
+        preloaded[s.id] = m
+        preloadRank[s.id] = ++preloadAt
+        preloads.add(m, preloadAt)
+        preloads.invalidate()
+        app.tubeless.ui.E2E.log("preload", "videoId" to s.id, "standby" to o.standby)
+    }
+
+    override fun trimPreloads(keep: Collection<String>) {
+        for (id in preloaded.keys.toList()) if (id !in keep && id != standbyId && id != stream?.id) {
+            preloaded.remove(id)?.let { preloads.remove(it) }
+            preloadRank.remove(id)
+        }
+    }
+
+    private fun item(s: Stream): MediaItem = item(s, opts, loadedCaption, loadedTranslate)
+
+    private fun item(s: Stream, opts: PlayOptions, loadedCaption: Caption?, loadedTranslate: String?): MediaItem {
         val b = MediaItem.Builder().setMediaId(s.id)
             .setMediaMetadata(
                 MediaMetadata.Builder().setTitle(opts.title.ifEmpty { s.title }).setArtist(opts.artist.ifEmpty { s.author })
@@ -520,6 +622,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         exo.stop()
         exo.clearMediaItems()
         stream = null
+        dropped = 0
         st.value = PlayerState()
     }
 

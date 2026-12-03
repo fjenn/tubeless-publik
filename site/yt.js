@@ -7,6 +7,16 @@
 (() => {
   if (window.tubeless) return;
   const me = document.currentScript.src, B = me.slice(0, me.lastIndexOf("/") + 1);
+  // only the first run in this browser counts as one download (nothing about the user is sent). The mark is kept
+  // twice, in storage and in a cookie, so clearing or losing one of them doesn't count the same person again.
+  try {
+    const counted = localStorage.getItem("tubeless-counted") || /(?:^|; )tubeless-counted=1/.test(document.cookie);
+    localStorage.setItem("tubeless-counted", "1");
+    document.cookie = "tubeless-counted=1; Path=/; Max-Age=34560000; Secure; SameSite=Lax";
+    if (!counted) {
+      fetch(new URL("/download/tubeless-bookmark", B), { mode: "no-cors", credentials: "omit", cache: "no-store" }).catch(() => {});
+    }
+  } catch { /* storage blocked: don't count rather than count on every run */ }
   const cookie = (n) => { const m = ("; " + document.cookie).match(new RegExp("; " + n + "=([^;]*)")); return m ? decodeURIComponent(m[1]) : null; };
   const listeners = [];
   let last = cookie("SAPISID");

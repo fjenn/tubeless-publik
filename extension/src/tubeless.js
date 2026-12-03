@@ -602,7 +602,8 @@
         const vIn = new mb.Input({ source: new mb.BlobSource(await file(vPath)), formats: mb.ALL_FORMATS });
         const aIn = new mb.Input({ source: new mb.BlobSource(await file(aPath)), formats: mb.ALL_FORMATS });
         const vt = await vIn.getPrimaryVideoTrack(), at = await aIn.getPrimaryAudioTrack();
-        const webm = (await vIn.getMimeType()).includes("webm");
+        // WebM only when both halves are WebM: it can't hold AAC (VP9 with AAC, as Safari can be given, goes into MP4)
+        const webm = (await vIn.getMimeType()).includes("webm") && (await aIn.getMimeType()).includes("webm");
         const out = new mb.Output({ format: webm ? new mb.WebMOutputFormat() : new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
         const vs = new mb.EncodedVideoPacketSource(await vt.getCodec()), as = new mb.EncodedAudioPacketSource(await at.getCodec());
         out.addVideoTrack(vs); out.addAudioTrack(as);

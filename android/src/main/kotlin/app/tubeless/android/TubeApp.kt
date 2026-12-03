@@ -43,7 +43,7 @@ import kotlin.math.roundToInt
 class TubeApp : Application() {
     lateinit var platform: AndroidPlatform
         private set
-    val state: AppState by lazy {
+    private val stateLazy = lazy {
         AppState(platform, Store(platform.dataDir)).also {
             // the YouTube account (S3): Google sign-in in SignInActivity, cookies under a Keystore key
             app.tubeless.ui.installAccounts(it, KeystoreSecrets(this), AndroidSignIn(this))
@@ -51,6 +51,10 @@ class TubeApp : Application() {
             app.tubeless.ui.MobilePrefs.register(it)
         }
     }
+    val state: AppState by stateLazy
+    /** the state once built; null while AppState is still being made (platform getters read settings through this:
+     *  reading [state] from inside AppState's own constructor re-entered the lazy and recursed until a stack overflow) */
+    val stateIfReady: AppState? get() = if (stateLazy.isInitialized()) stateLazy.value else null
 
     override fun onCreate() {
         super.onCreate()
@@ -62,8 +66,8 @@ class TubeApp : Application() {
 
 val Context.tube: TubeApp get() = applicationContext as TubeApp
 
-/** the release key's certificate (Tubeless-release-*.apk); Tubeless-*.apk is signed with a debug key */
-private const val RELEASE_KEY_SHA256 = "2d827d6ab148e56e3b45d6b84ec6e7cf8e36a4c6bb90babbb994f2fb7dfea595"
+/** the release key's certificate (~/.android-keys/tubeless-release.jks, alias tubeless): Tubeless-release-*.apk and Tubeless-android.apk */
+private const val RELEASE_KEY_SHA256 = "7ed9688c4204426295f9f0c7fcc5a25972d972b1ffe47f9e9f478d745fd7d8b9"
 
 class AndroidPlatform(private val app: Application) : Platform {
     override val name = "android"
@@ -109,7 +113,7 @@ class AndroidPlatform(private val app: Application) : Platform {
     }
     // Settings → TV mode can force it either way (a TV box that doesn't say it is one)
     override val tv: Boolean
-        get() = when (runCatching { (app as TubeApp).state.store.settings.value.tvMode }.getOrDefault(0)) {
+        get() = when ((app as TubeApp).stateIfReady?.store?.settings?.value?.tvMode ?: 0) {
             1 -> true
             2 -> false
             else -> isTv
@@ -117,7 +121,7 @@ class AndroidPlatform(private val app: Application) : Platform {
     // a TV has a remote, not a touch screen: it gets the wide layout and the keyboard player
     override val touch: Boolean get() = !tv
     val androidPlayer by lazy {
-        AndroidPlayer.longBuffer = runCatching { (app as TubeApp).state.store.settings.value.longBuffer }.getOrDefault(false)
+        AndroidPlayer.longBuffer = (app as TubeApp).stateIfReady?.store?.settings?.value?.longBuffer ?: false
         AndroidPlayer(app)
     }
     override val player: VideoPlayer get() = androidPlayer
