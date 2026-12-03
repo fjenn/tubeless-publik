@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <a href="https://publikhq.com/tubeless"><img src="https://img.shields.io/badge/Download_Tubeless-f7971d?style=for-the-badge&logoColor=white" alt="Download Tubeless" height="44"></a>
+  <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="https://img.shields.io/badge/Download_Tubeless-f7971d?style=for-the-badge&logoColor=white" alt="Download Tubeless" height="44"></a>
 </p>
 
 <p align="center">
@@ -75,7 +75,7 @@ install add-ons for.
 
 ## Install
 
-The easy way: **[publikhq.com/tubeless](https://publikhq.com/tubeless)** gives you the right download for this edition.
+Download this edition from its [latest release](https://github.com/fjenn/tubeless-publik/releases/latest):
 
 - **Mac** (Apple silicon and Intel, macOS 15+): [download the DMG](https://github.com/fjenn/tubeless-publik/releases/latest/download/Tubeless-mac-universal.dmg),
   open it and drag Tubeless to Applications. Signed and notarized by Apple. Updates itself.
