@@ -61,6 +61,9 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     val state = appState()
     val platform = state.platform as IosPlatform
     platform.hideBars = hideBars
+    app.tubeless.ios.publik.Publik.init() // publik edition: Sign in with publik (publik/README.md)
+    val args0 = NSProcessInfo.processInfo.arguments.map { it.toString() }
+    if ("-publik-self-test" in args0) state.scope.launch { println(app.tubeless.ios.publik.Publik.selfTest()) } // publik edition
     // for the simulator check in CI: `-open <video id>` starts on that video
     val args = NSProcessInfo.processInfo.arguments.map { it.toString() }
     args.indexOf("-open").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }?.let { id -> state.watch(Video(id, "", "", "", 0)) }
@@ -109,7 +112,7 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
         app.tubeless.ui.AppFrame(state) {
             // the swipe from the left edge goes back (EdgeBack.kt)
             EdgeBack(state) {
-                App(state)
+                app.tubeless.ios.publik.PublikGate { App(state) } // publik edition: PublikGate
             }
         }
     }.also { platform.root = it }

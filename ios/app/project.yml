@@ -26,6 +26,11 @@ targets:
         buildPhase: resources
       - path: ../../common/fonts/Roboto-OFL.txt
         buildPhase: resources
+      # publik edition: publik's app token and the version publik is told (publik/README.md)
+      - path: ../../desktop/src/main/resources/publik-app-token.txt
+        buildPhase: resources
+      - path: ../../desktop/src/main/resources/publik-version.txt
+        buildPhase: resources
     dependencies:
       - framework: ../build/kit/TubelessKit.framework
         embed: false
@@ -39,7 +44,7 @@ targets:
       - sdk: NaturalLanguage.framework
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.tubeless.app
+        PRODUCT_BUNDLE_IDENTIFIER: dev.tubeless.app.publik # publik edition: its own id beside Tubeless
         PRODUCT_NAME: Tubeless
         INFOPLIST_FILE: Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"

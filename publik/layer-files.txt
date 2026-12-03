@@ -3,7 +3,7 @@
 .github/workflows/publik-sync.yml
 .github/workflows/release.yml
 AGENTS.md
-README.md
+altstore/source.template.json
 android/build.gradle.kts
 android/src/main/kotlin/app/tubeless/android/MainActivity.kt
 android/src/main/kotlin/app/tubeless/android/publik/Publik.kt
@@ -17,12 +17,17 @@ desktop/src/main/kotlin/app/tubeless/desktop/publik/PublikGate.kt
 desktop/src/main/kotlin/app/tubeless/desktop/publik/PublikWebView.kt
 desktop/src/main/resources/publik-app-token.txt
 desktop/src/main/resources/publik-version.txt
-publik/README.md
+ios/app/project.yml
+ios/src/app/tubeless/ios/Main.kt
+ios/src/app/tubeless/ios/publik/Publik.kt
+ios/src/app/tubeless/ios/publik/PublikGate.kt
 publik/layer-files.txt
 publik/list.sh
+publik/README.md
 publik/release.sh
 publik/sync.sh
 publik/webview/.gitignore
 publik/webview/Cargo.lock
 publik/webview/Cargo.toml
 publik/webview/src/main.rs
+README.md

@@ -1,6 +1,6 @@
 {
-  "name": "Tubeless",
-  "identifier": "dev.tubeless.app.source",
+  "name": "Tubeless (publik edition)",
+  "identifier": "dev.tubeless.app.publik.source",
   "subtitle": "Ad-free videos on iPhone and iPad",
   "description": "Tubeless for iPhone and iPad: no ads, background play, picture-in-picture and downloads, with or without a Google account. Open source (AGPL-3.0-or-later). Not affiliated with YouTube or Google.",
   "iconURL": "https://raw.githubusercontent.com/@REPO@/@BRANCH@/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
@@ -9,7 +9,7 @@
   "apps": [
     {
       "name": "Tubeless",
-      "bundleIdentifier": "dev.tubeless.app",
+      "bundleIdentifier": "dev.tubeless.app.publik",
       "developerName": "Tubeless contributors",
       "subtitle": "Ad-free videos on iPhone and iPad",
       "localizedDescription": "Tubeless plays videos without ads.\n\n- Background play and picture-in-picture\n- Downloads that keep working offline\n- Sign in to your YouTube account for your own Home, subscriptions and history, or use it with no account\n- SponsorBlock, DeArrow and dislike counts\n\nBased on Tubeless. Not affiliated with YouTube or Google.",
