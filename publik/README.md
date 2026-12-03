@@ -2,7 +2,7 @@
 
 This repository, **fjenn/tubeless-publik**, is exactly [fjenn/tubeless](https://github.com/fjenn/tubeless)
 plus a small layer that publik ([publikhq.com](https://publikhq.com)) needs to list the app. It is the
-desktop app only (Mac, Windows, Linux): the iPhone, Android and browser versions are in fjenn/tubeless.
+desktop app (Mac, Windows, Linux) and the Android app; the iPhone and browser versions are in fjenn/tubeless.
 
 - **Sign in with publik.** At launch the app window shows "Sign in with publik" instead of the app
   until the person has signed in; there is no way past it, as publik's own module does it
@@ -26,11 +26,24 @@ The app uses no AI, so signed-in people never see a plan screen (`USES_AI = fals
 `desktop/src/main/resources/publik-app-token.txt` is publik's app token, committed as publik's guide
 says: a `pat_` token only mints capped keys for this app.
 
+- **Android.** The same gate on the phone (`android/.../publik/Publik.kt`, `PublikGate.kt`): Kotlin copies of
+  publik's phone module (publikhq.com/sdk/publik.rn.md). The key is kept encrypted under an Android Keystore
+  key; the sign-in is publik's page in a full-screen web view inside the app that keeps no publik cookie,
+  opens no other app and closes at `/embed/done`; usage counts go out with `"os": "android"` only while the
+  app is in the foreground (`publik/consent.json` with `{"usage": false}` in the app's files turns them off).
+  The APK has its own app id, `dev.tubeless.app.publik`, so it installs beside Tubeless, and updates from
+  this repository's releases. A phone app has no `PUBLIK_SELF_TEST`: `adb shell am start -n
+  dev.tubeless.app.publik/app.tubeless.android.MainActivity --ez publik_self_test true` logs the line
+  (logcat tag `publik`). `publik/release.sh` builds and signs it with the Android release key on the Mac
+  (`~/.android-keys/tubeless-release.properties`) and adds it to the release.
+
 ## The layer
 
 Every file that differs from fjenn/tubeless is listed in `publik/layer-files.txt`. Outside `publik/`
 and the three Kotlin files there are only one-line hooks, each marked "publik edition": the
-`publik-webview` build in `release.yml`'s three "Sign-in helper" steps,
+`publik-webview` build in `release.yml`'s three "Sign-in helper" steps, `Publik.init`, the self-test extra and
+`PublikGate { App(state) }` in `android/.../MainActivity.kt`, the app id suffix and two `resValue`s in
+`android/build.gradle.kts`,
 `Publik.start()` at the top of `main()` and `PublikGate { App(state) }` around the window content in
 `desktop/.../Main.kt`, `Brand.REPO` in `common/src/app/tubeless/Brand.kt`, the token and version
 files, two workflows, AGENTS.md and the README banner.

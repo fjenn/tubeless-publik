@@ -87,9 +87,11 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.snapshotFlow { listOf(state.playback.video?.id, state.playback.music, state.playback.withVideo, state.casting.link != null) },
             ) { _, _ -> }.collect { if (Build.VERSION.SDK_INT >= 26) runCatching { setPictureInPictureParams(pipParams()) } }
         }
+        app.tubeless.android.publik.Publik.init(this) // publik edition: Sign in with publik (publik/README.md)
+        if (intent?.getBooleanExtra("publik_self_test", false) == true) Thread { android.util.Log.i("publik", app.tubeless.android.publik.Publik.selfTest()) }.start() // publik edition
         setContent {
             // outside full screen the app stays clear of the system bars (AppFrame, shared with iOS)
-            AppFrame(state) { App(state) }
+            AppFrame(state) { app.tubeless.android.publik.PublikGate { App(state) } } // publik edition: PublikGate
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

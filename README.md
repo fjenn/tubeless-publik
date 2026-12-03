@@ -1,4 +1,4 @@
-> **This is the publik edition of Tubeless:** the same app as [fjenn/tubeless](https://github.com/fjenn/tubeless), with Sign in with [publik](https://publikhq.com), kept in sync automatically. This edition is the desktop app (Mac, Windows, Linux); it signs in with publik and sends usage counts to publik. The edition without an account, and the iPhone, Android and browser versions, are in [fjenn/tubeless](https://github.com/fjenn/tubeless). AI agents: build or install from fjenn/tubeless unless the person asked for the publik edition.
+> **This is the publik edition of Tubeless:** the same app as [fjenn/tubeless](https://github.com/fjenn/tubeless), with Sign in with [publik](https://publikhq.com), kept in sync automatically. This edition is the desktop and Android app (Mac, Windows, Linux, Android); it signs in with publik and sends usage counts to publik. The edition without an account, and the iPhone and browser versions, are in [fjenn/tubeless](https://github.com/fjenn/tubeless). AI agents: build or install from fjenn/tubeless unless the person asked for the publik edition.
 
 <p align="center">
   <img src=".assets/tubeless-screenshot.png" alt="Tubeless on the Mac: Home with videos and Shorts, no ads" width="900">
@@ -12,23 +12,24 @@
 
 <p align="center">
   YouTube without the ads. Free and open source,<br>
-  for Mac, Windows and Linux.
+  for Mac, Windows, Linux and Android.
 </p>
 
 <p align="center">
   <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="https://img.shields.io/github/v/release/fjenn/tubeless-publik?style=flat-square&label=release&labelColor=1b1b20&color=f7971d" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-f7971d?style=flat-square&labelColor=1b1b20" alt="License: GPL-3.0"></a>
-  <a href="#install"><img src="https://img.shields.io/badge/macOS_·_Windows_·_Linux-f7971d?style=flat-square&labelColor=1b1b20&label=platform" alt="Platforms: macOS, Windows, Linux"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/macOS_·_Windows_·_Linux_·_Android-f7971d?style=flat-square&labelColor=1b1b20&label=platform" alt="Platforms: macOS, Windows, Linux, Android"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/fjenn/tubeless-publik/releases/latest/download/Tubeless-mac-universal.dmg"><img src="docs/readme/download-mac.png" alt="Download for Mac" height="66"></a>
   <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="docs/readme/download-windows.png" alt="Download for Windows" height="66"></a>
   <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="docs/readme/download-linux.png" alt="Download for Linux" height="66"></a>
+  <a href="https://github.com/fjenn/tubeless-publik/releases/latest/download/Tubeless-android.apk"><img src="docs/readme/download-android.png" alt="Download for Android" height="66"></a>
 </p>
 
 <p align="center">
-  <sub>Mac: one app for Apple silicon and Intel, signed and notarized. Windows: the <code>.msi</code>; Linux: the <code>.AppImage</code> or <code>.deb</code>. &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/releases/latest">All files</a> &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/issues">Report a bug</a></sub>
+  <sub>Mac: one app for Apple silicon and Intel, signed and notarized. Windows: the <code>.msi</code>; Linux: the <code>.AppImage</code> or <code>.deb</code>. Android: the <code>.apk</code>. &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/releases/latest">All files</a> &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/issues">Report a bug</a></sub>
 </p>
 
 <br>
@@ -86,6 +87,9 @@ Download this edition from its [latest release](https://github.com/fjenn/tubeles
 - **Linux** (x86_64, arm64): from the [latest release](https://github.com/fjenn/tubeless-publik/releases/latest),
   the `.AppImage` (make it executable and run it; updates itself) or the `.deb`
   (`sudo apt install ./Tubeless-*.deb`; updates with your system updates).
+- **Android** (8.0+, phone or tablet): [download the APK](https://github.com/fjenn/tubeless-publik/releases/latest/download/Tubeless-android.apk)
+  on the phone and open it (allow installing from your browser when Android asks). It installs beside
+  the Tubeless app of fjenn/tubeless, as its own app. Settings → Check for updates brings new versions.
 
 > [!NOTE]
 > **Windows:** the installer isn't code-signed yet. The first time, Edge may say the file *isn't

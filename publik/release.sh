@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Releases the publik edition (Mac, Windows, Linux), from a Mac that holds the Developer ID:
+# Releases the publik edition (Mac, Windows, Linux, Android), from a Mac that holds the Developer ID and
+# the Android release key:
 #
 #   publik/release.sh v1.0.8            after fjenn/tubeless released 1.0.8 (and the sync brought it in)
 #   publik/release.sh v1.0.7.1          a publik-only version of 1.0.7 (publik reads each version once)
@@ -96,13 +97,32 @@ case "$line" in
 esac
 cp "$DMG" "$TMP/Tubeless-mac-universal.dmg"
 
+# 3b. Android: the publik APK (app id dev.tubeless.app.publik), built and signed here with the release key
+say "Android: build and sign"
+KEYS="$HOME/.android-keys/tubeless-release.properties"
+[[ -f "$KEYS" ]] || die "no Android release key ($KEYS)"
+(
+  set -a; . "$KEYS"; set +a
+  export TUBELESS_KEYSTORE="$ANDROID_KEYSTORE_FILE" TUBELESS_KEYSTORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \
+    TUBELESS_KEY_ALIAS="$ANDROID_KEY_ALIAS" TUBELESS_KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
+  export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}" JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}"
+  ./gradlew --console=plain -q :android:assembleRelease
+)
+apk="$(find android/build/outputs/apk/release -name '*.apk' | head -1)"
+[[ -n "$apk" ]] || die "no APK built"
+apksigner="$(find "${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)/apksigner"
+want="$(sed -n 's/^private const val RELEASE_KEY_SHA256 = "\([0-9a-f]*\)"/\1/p' android/src/main/kotlin/app/tubeless/android/TubeApp.kt)"
+"$apksigner" verify --print-certs "$apk" | grep -qi "SHA-256 digest: ${want}" || die "the APK is not signed with the release key"
+cp "$apk" "$TMP/Tubeless-release-${VERSION}.apk"
+cp "$apk" "$TMP/Tubeless-android.apk"
+
 say "draft release ${TAG}"
-notes="Tubeless ${VERSION}, publik edition: the same app as fjenn/tubeless ${APPV}, with Sign in with publik. Mac (Apple silicon + Intel, signed and notarized), Windows (not signed yet) and Linux."
+notes="Tubeless ${VERSION}, publik edition: the same app as fjenn/tubeless ${APPV}, with Sign in with publik. Mac (Apple silicon + Intel, signed and notarized), Windows (not signed yet), Linux and Android."
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
-  gh release upload "$TAG" -R "$REPO" --clobber "$DMG" "$TMP/Tubeless-mac-universal.dmg"
+  gh release upload "$TAG" -R "$REPO" --clobber "$DMG" "$TMP/Tubeless-mac-universal.dmg" "$TMP/Tubeless-release-${VERSION}.apk" "$TMP/Tubeless-android.apk"
 else
   gh release create "$TAG" -R "$REPO" --draft --target "$SHA" --title "Tubeless ${VERSION} (publik edition)" \
-    --notes "$notes" "$DMG" "$TMP/Tubeless-mac-universal.dmg"
+    --notes "$notes" "$DMG" "$TMP/Tubeless-mac-universal.dmg" "$TMP/Tubeless-release-${VERSION}.apk" "$TMP/Tubeless-android.apk"
 fi
 
 # 4. self tests on GitHub, the other files, publish

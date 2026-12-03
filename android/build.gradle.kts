@@ -24,6 +24,10 @@ android {
         // the test build installs beside the real app: its own id and name
         manifestPlaceholders["appLabel"] = if (sabrOnly == "true") "Tubeless-test" else "Tubeless"
         if (sabrOnly == "true") applicationIdSuffix = ".test"
+        // publik edition: its own app id beside Tubeless, publik's app token and the version publik is told (publik/README.md)
+        applicationIdSuffix = (applicationIdSuffix ?: "") + ".publik"
+        resValue("string", "publik_app_token", rootProject.file("desktop/src/main/resources/publik-app-token.txt").readText().trim())
+        resValue("string", "publik_version", rootProject.file("desktop/src/main/resources/publik-version.txt").readText().trim())
     }
 
     // The shared code (engine, library, screens) is compiled into this module as plain sources.

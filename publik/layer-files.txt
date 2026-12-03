@@ -4,6 +4,10 @@
 .github/workflows/release.yml
 AGENTS.md
 README.md
+android/build.gradle.kts
+android/src/main/kotlin/app/tubeless/android/MainActivity.kt
+android/src/main/kotlin/app/tubeless/android/publik/Publik.kt
+android/src/main/kotlin/app/tubeless/android/publik/PublikGate.kt
 common/src/app/tubeless/Brand.kt
 desktop/src/main/kotlin/app/tubeless/desktop/Main.kt
 desktop/src/main/kotlin/app/tubeless/desktop/publik/Publik.kt
