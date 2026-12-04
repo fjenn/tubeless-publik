@@ -89,7 +89,10 @@ class CarLibrary(private val ctx: Context) : MediaLibrarySession.Callback {
     override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String): ListenableFuture<LibraryResult<MediaItem>> {
         val (parent, id) = split(mediaId) ?: return Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE))
         val v = shown[parent]?.firstOrNull { it.id == id } ?: Video(id, "")
-        return Futures.immediateFuture(LibraryResult.ofItem(video(parent, v), null))
+        return future { // publik edition: nothing until publik says this phone is signed in
+            if (!Gate.confirm()) LibraryResult.ofError(LibraryResult.RESULT_ERROR_SESSION_AUTHENTICATION_EXPIRED)
+            else LibraryResult.ofItem(video(parent, v), null)
+        }
     }
 
     override fun onGetChildren(

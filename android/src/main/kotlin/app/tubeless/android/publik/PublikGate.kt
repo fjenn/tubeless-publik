@@ -7,7 +7,7 @@
 package app.tubeless.android.publik
 
 import android.annotation.SuppressLint
-import android.app.Activity
+import android.app.Application
 import android.graphics.Bitmap
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
@@ -55,6 +55,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.tubeless.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** One screen of the gate. Buttons are (id, label). */
@@ -132,10 +134,18 @@ object Gate {
         return d.await()
     }
 
-    /** publik's gate (ensureSignedIn): a key for this phone and a signed-in publik account; then usage counting. */
-    suspend fun run(activity: Activity) {
+    /** the gate's own scope (not the composition's): a recreated activity (rotation, font change) observes it, never restarts it */
+    private val scope = MainScope()
+
+    /** Starts the gate once per process, in its own scope (like the iPhone's PublikGate). */
+    fun start(app: Application) {
         if (started) return
         started = true
+        scope.launch { run(app) }
+    }
+
+    /** publik's gate (ensureSignedIn): a key for this phone and a signed-in publik account; then usage counting. */
+    private suspend fun run(app: Application) {
         var signNote: String? = null
         var refused = 0
         while (true) {
@@ -172,7 +182,7 @@ object Gate {
         // USES_AI is false: no plan screen, no stored choice
         screen = null
         passed = true
-        Publik.startTelemetry(activity)
+        Publik.startTelemetry(app)
         waiting.toList().also { waiting.clear() }.forEach { runCatching(it) }
     }
 }
@@ -184,8 +194,8 @@ fun PublikGate(content: @Composable () -> Unit) {
         content()
         return
     }
-    val activity = LocalContext.current as Activity
-    LaunchedEffect(Unit) { Gate.run(activity) }
+    val app = LocalContext.current.applicationContext as Application
+    LaunchedEffect(Unit) { Gate.start(app) }
     GateView(Gate.screen)
     Gate.signInUrl?.let { PublikSignIn(it) }
 }

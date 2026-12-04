@@ -228,11 +228,11 @@ object Publik {
     private fun pause() { armed = false; main.removeCallbacks(tick) }
 
     /** Called by the gate: "app_opened" now, then "active_session" every 30 minutes while the app is in the foreground. Once. */
-    fun startTelemetry(activity: Activity) = main.post {
+    fun startTelemetry(app: Application) = main.post {
         if (started) return@post
         started = true
         foreground = 1 // the gate runs in the visible activity
-        (activity.application as Application).registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(a: Activity) { foreground++; arm() }
             override fun onActivityStopped(a: Activity) { foreground = (foreground - 1).coerceAtLeast(0); if (foreground == 0) pause() }
             override fun onActivityCreated(a: Activity, b: Bundle?) {}
