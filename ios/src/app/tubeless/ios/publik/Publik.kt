@@ -45,7 +45,9 @@ import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUUID
+import platform.Foundation.create
 import platform.Foundation.stringWithContentsOfFile
+import platform.Foundation.writeToFile
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIApplicationState
@@ -106,15 +108,55 @@ object Publik {
     private fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
     private fun JsonObject.obj(k: String): JsonObject? = this[k] as? JsonObject
 
-    /** The stored key, or null: a store that cannot be read is "no key" (the gate makes a new one), never a lockout. */
-    fun load(): Stored? = runCatching {
-        val o = json.parseToJsonElement(secrets.read(INSTALL_KEY) ?: return null).jsonObject
+    // The key of this run, kept in memory too. A build without a Keychain entitlement (the simulator build with
+    // CODE_SIGNING_ALLOWED=NO) has its SecItemAdd refused without a word: every GET /wallet then went with a new
+    // install's key, so the sign-in linked the install the page showed and the next check read a fresh, unclaimed one.
+    private var memo: Stored? = null
+
+    /** publik/install.json in Application Support: only when the Keychain refuses to keep the key. */
+    private fun fallbackPath(): String? = runCatching {
+        val dir = NSFileManager.defaultManager.URLsForDirectory(platform.Foundation.NSApplicationSupportDirectory, platform.Foundation.NSUserDomainMask)
+            .firstOrNull() as? platform.Foundation.NSURL ?: return null
+        dir.path + "/publik/install.json"
+    }.getOrNull()
+
+    private fun parse(text: String?): Stored? = runCatching {
+        val o = json.parseToJsonElement(text ?: return null).jsonObject
         val key = o.str("key")?.takeIf { it.startsWith("pk_") } ?: return null
         Stored(key, o.str("installId") ?: newUUID(), o.str("claimUrl"), o.str("embedUrl"), (o["claimed"] as? JsonPrimitive)?.booleanOrNull == true)
     }.getOrNull()
 
-    fun save(s: Stored) = secrets.write(INSTALL_KEY, s.json())
-    fun forget() = runCatching { secrets.write(INSTALL_KEY, null) }
+    /** The stored key, or null: a store that cannot be read is "no key" (the gate makes a new one), never a lockout. */
+    fun load(): Stored? {
+        memo?.let { return it }
+        val s = parse(runCatching { secrets.read(INSTALL_KEY) }.getOrNull())
+            ?: fallbackPath()?.let { parse(NSString.stringWithContentsOfFile(it, NSUTF8StringEncoding, null)) }
+        memo = s
+        return s
+    }
+
+    fun save(s: Stored) {
+        memo = s
+        val text = s.json()
+        runCatching { secrets.write(INSTALL_KEY, text) }
+        val path = fallbackPath()
+        if (runCatching { secrets.read(INSTALL_KEY) }.getOrNull() == text) {
+            path?.let { NSFileManager.defaultManager.removeItemAtPath(it, null) }
+            return
+        }
+        // the Keychain did not keep it: the app's own folder keeps it, so the next start uses the same install
+        val file = path ?: throw IllegalStateException("no place to keep the publik key")
+        NSFileManager.defaultManager.createDirectoryAtPath(file.substringBeforeLast('/'), true, null, null)
+        if (!NSString.create(string = text).writeToFile(file, atomically = true, encoding = NSUTF8StringEncoding, error = null))
+            throw IllegalStateException("the publik key could not be kept")
+        println("publik: the Keychain did not keep the key; kept in the app's folder")
+    }
+
+    fun forget() = runCatching {
+        memo = null
+        secrets.write(INSTALL_KEY, null)
+        fallbackPath()?.let { NSFileManager.defaultManager.removeItemAtPath(it, null) }
+    }
 
     fun newUUID(): String = NSUUID().UUIDString.lowercase()
 
@@ -242,9 +284,10 @@ object Publik {
 
     private val uuidV4 = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
     /** One random UUID for this app on this phone (telemetry only). */
-    private fun telemetryInstallId(): String = runCatching {
+    private var telemetryId: String? = null
+    private fun telemetryInstallId(): String = telemetryId ?: runCatching {
         secrets.read(TELEMETRY_ID_KEY)?.takeIf { uuidV4.matches(it) } ?: newUUID().also { secrets.write(TELEMETRY_ID_KEY, it) }
-    }.getOrElse { newUUID() }
+    }.getOrElse { newUUID() }.also { telemetryId = it }
 
     /** Sends one event; never retries, never fails the app. Only the event name and status are printed. */
     fun sendEvent(event: String) {

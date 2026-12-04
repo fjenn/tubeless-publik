@@ -237,7 +237,12 @@ private suspend fun signIn(url: String): String = withContext(Dispatchers.Main) 
         while (!closed) {
             val now = w.URL?.absoluteString
             if (now != last) { println("publik-signin: page ${now?.substringBefore('?')?.replace(Regex("/claim/[^/]+"), "/claim/…")}"); last = now }
-            if (Publik.isEmbedDoneUrl(now)) { r = "done"; break }
+            if (Publik.isEmbedDoneUrl(now)) {
+                // close once the done page has loaded (publik's module: !nav.loading), so its own requests are over
+                var waited = 0
+                while (w.loading && waited < 10_000) { delay(250); waited += 250 }
+                r = "done"; break
+            }
             if (now != null && !now.startsWith("https://") && now != "about:blank") w.stopLoading()
             delay(250)
         }
