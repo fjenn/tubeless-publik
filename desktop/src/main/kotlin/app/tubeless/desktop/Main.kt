@@ -41,6 +41,7 @@ import java.io.File
 import okio.Path
 import okio.Path.Companion.toOkioPath
 import java.net.URI
+import kotlinx.coroutines.launch // publik edition: TUBELESS_AUTOPLAY waits for the gate
 
 private val home = System.getProperty("user.home")
 val isMac = System.getProperty("os.name").startsWith("Mac")
@@ -253,7 +254,9 @@ private fun startApp() {
     DesktopPerks.install(state, platform)   // S5: stable volume / voice boost, E2E log, PiP window
     MemoryTrim.start { platform.mpv.state.value.playing || app.tubeless.desktop.JsHost.running }   // M3: freed native memory back to the system
     // S2 developer check: TUBELESS_AUTOPLAY=id1,id2 plays each and logs first-frame time, formats, RSS, browsers
-    env("TUBELESS_AUTOPLAY")?.let { PlayProbe.start(state, it, File(platform.cacheDir.toString(), "playprobe.log")) }
+    env("TUBELESS_AUTOPLAY")?.let { ids -> // publik edition: only once the person is past Sign in with publik
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { app.tubeless.desktop.publik.Gate.awaitPass(); PlayProbe.start(state, ids, File(platform.cacheDir.toString(), "playprobe.log")) }
+    }
     // macOS Control Center and the media keys: what plays and its buttons
     MacMediaControls(state, File(platform.cacheDir.toString(), "nowplaying")).start()
     application {

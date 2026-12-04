@@ -2,7 +2,7 @@
 
 This repository, **fjenn/tubeless-publik**, is exactly [fjenn/tubeless](https://github.com/fjenn/tubeless)
 plus a small layer that publik ([publikhq.com](https://publikhq.com)) needs to list the app. It is the
-desktop app (Mac, Windows, Linux) and the Android app; the iPhone and browser versions are in fjenn/tubeless.
+desktop app (Mac, Windows, Linux), the Android app and the iPhone app; the browser version is in fjenn/tubeless.
 
 - **Sign in with publik.** At launch the app window shows "Sign in with publik" instead of the app
   until the person has signed in; there is no way past it, as publik's own module does it
@@ -37,6 +37,16 @@ says: a `pat_` token only mints capped keys for this app.
   (logcat tag `publik`). `publik/release.sh` builds and signs it with the Android release key on the Mac
   (`~/.android-keys/tubeless-release.properties`) and adds it to the release.
 
+- **iPhone.** The same gate (`ios/src/app/tubeless/ios/publik/{Publik,PublikGate}.kt`): publik's page in a
+  WKWebView in its own window (a store that keeps nothing), closing at `/embed/done`, then "Signing you in…"
+  while `GET /wallet` confirms it. App id `dev.tubeless.app.publik` (`ios/app/project.yml`), usage counts with
+  `"os": "ios"`. The release carries the unsigned `Tubeless-<v>-ios.ipa`, `Tubeless-ios.ipa` (stable name) and
+  `altstore.json` (AltStore / SideStore source), made by `publik-release.yml` from release.yml's `ios` build.
+- **Nothing before the gate.** No platform lets anyone in from a stored "signed in" flag: when publik does not
+  answer, the gate shows Retry. Links and shares (Android VIEW/SEND), launch switches (iPhone `-open` etc.) and
+  `TUBELESS_AUTOPLAY` (desktop) wait for the gate. Android Auto, Assistant and other media browsers
+  (`Car.kt`) get nothing and play nothing until publik says "claimed" (`Gate.confirm()`, a live `GET /wallet`,
+  at most once a minute).
 - **Publik-only versions update too.** `Brand.PUBLIK_VERSION` (set at start from `publik-version.txt`) is the
   version the update check compares against, and versions compare in four parts (`Remote.kt`), so an app on
   1.0.8 is offered 1.0.8.1, and an app on 1.0.8.1 is not offered it again. The Mac update check accepts a

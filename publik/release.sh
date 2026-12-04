@@ -73,7 +73,7 @@ BUILT="$(gh run view "$RUN" -R "$REPO" --json headSha --jq .headSha)"
 # the run may have built an earlier main that differs only in publik/ (these scripts)
 git diff --quiet "$BUILT" "$SHA" -- . ':!publik/' ':!.github/workflows/publik-*' || die "run ${RUN} built ${BUILT:0:8}, whose app differs from main"
 have="$(gh api "repos/${REPO}/actions/runs/${RUN}/artifacts?per_page=100" --jq '.artifacts[].name')"
-for a in mac-universal-app windows-x64 linux-x86_64 linux-aarch64; do
+for a in mac-universal-app windows-x64 linux-x86_64 linux-aarch64 ios; do
   grep -qx "$a" <<<"$have" || die "run ${RUN} has no ${a} (a build failed: see the run)"
 done
 
@@ -118,7 +118,7 @@ cp "$apk" "$TMP/Tubeless-release-${VERSION}.apk"
 cp "$apk" "$TMP/Tubeless-android.apk"
 
 say "draft release ${TAG}"
-notes="Tubeless ${VERSION}, publik edition: the same app as fjenn/tubeless ${APPV}, with Sign in with publik. Mac (Apple silicon + Intel, signed and notarized), Windows (not signed yet), Linux and Android."
+notes="Tubeless ${VERSION}, publik edition: the same app as fjenn/tubeless ${APPV}, with Sign in with publik. Mac (Apple silicon + Intel, signed and notarized), Windows (not signed yet), Linux, Android and iPhone (sideload: AltStore, SideStore or Sideloadly)."
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
   gh release upload "$TAG" -R "$REPO" --clobber "$DMG" "$TMP/Tubeless-mac-universal.dmg" "$TMP/Tubeless-release-${VERSION}.apk" "$TMP/Tubeless-android.apk"
 else

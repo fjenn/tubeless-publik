@@ -81,7 +81,13 @@ object Gate {
 
     fun press(id: String) { pressed?.complete(id) }
 
+    private val waiting = mutableListOf<() -> Unit>()
+    /** Runs [block] once the person is signed in (now, when they are): nothing the app starts by itself comes before the gate. */
+    fun afterPass(block: () -> Unit) { if (passed) block() else waiting += block }
+
     private fun signInScreen(note: String?) = GateScreen("sign_in", TITLE, SIGN_IN_BODY, note, listOf("sign_in" to "Sign in with publik"))
+    /** after the sign-in page reached /embed/done: a spinner, no button, while GET /wallet confirms it */
+    private val signingInScreen = GateScreen("signing_in", "Signing you in…", "", null, emptyList())
     private fun unreachableScreen(message: String?) = GateScreen("unreachable", TITLE, message ?: Publik.UNREACHABLE, null, listOf("retry" to "Retry"))
 
     /** Shows [s] until a button is tapped. */
@@ -112,8 +118,7 @@ object Gate {
                     is Publik.Provisioned.Ok -> p.stored
                 }
             val r = try { Publik.readWallet(stored.key) } catch (e: Exception) {
-                // publik did not answer: a phone that signed in before opens on that sign-in
-                if (stored.claimed) break
+                // publik did not answer: Retry (no way in from the stored flag, offline included)
                 ask(unreachableScreen(null)); continue
             }
             if (r.code == 401 || r.code == 403) {
@@ -132,7 +137,11 @@ object Gate {
                 val embed = Publik.embedUrlFor(w.embedUrl ?: stored.embedUrl, w.claimUrl ?: stored.claimUrl)
                 if (a == "sign_in") {
                     signNote = if (embed == null) SIGN_IN_NO_LINK else null
-                    if (embed != null) println("publik-gate: sign-in ended: " + signIn(embed)) // "done" or "closed": read GET /wallet again
+                    if (embed != null) {
+                        val end = signIn(embed) // "done" or "closed": read GET /wallet again
+                        println("publik-gate: sign-in ended: $end")
+                        if (end == "done") screen = signingInScreen
+                    }
                 }
                 continue
             }
@@ -141,6 +150,7 @@ object Gate {
         // USES_AI is false: no plan screen, no stored choice
         screen = null
         passed = true
+        waiting.toList().also { waiting.clear() }.forEach { runCatching(it) }
         Publik.startTelemetry()
     }
 }
@@ -174,6 +184,13 @@ private fun GateView(screen: GateScreen?) {
     ) {
         if (screen == null) {
             CircularProgressIndicator(color = Accent)
+            return@Box
+        }
+        if (screen.buttons.isEmpty()) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                CircularProgressIndicator(color = Accent)
+                Text(screen.title, color = Color(0xFFB3B3B3), fontSize = 16.sp, textAlign = TextAlign.Center)
+            }
             return@Box
         }
         Column(

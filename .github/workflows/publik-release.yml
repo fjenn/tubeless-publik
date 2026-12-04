@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # publik edition: the last step of publik/release.sh. Runs publik's self test on the built apps
 # (the signed Mac DMG in the draft release; Windows and Linux from the Release run that built them),
-# adds the Windows and Linux files and SHA256SUMS.txt to the draft, then publishes it as latest.
+# adds the Windows, Linux and iPhone files (.ipa, altstore.json) and SHA256SUMS.txt to the draft, then publishes it as latest.
 name: publik release
 
 on:
@@ -58,7 +58,7 @@ jobs:
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
           path: dl
-          pattern: "{windows-x64,linux-x86_64,linux-aarch64}"
+          pattern: "{windows-x64,linux-x86_64,linux-aarch64,ios}"
       - name: Name the files after the release
         env:
           VERSION: ${{ steps.v.outputs.version }}
@@ -69,6 +69,21 @@ jobs:
           find dl -type f \( -name 'Tubeless-*.msi' -o -name 'Tubeless-*.zip' -o -name 'Tubeless-*.AppImage' -o -name 'Tubeless-*.deb' -o -name 'Tubeless-*.rpm' \) | while read -r f; do
             n=$(basename "$f"); cp "$f" "files/${n/Tubeless-$appv-/Tubeless-$VERSION-}"
           done
+          # iPhone: the unsigned .ipa (AltStore / SideStore / Sideloadly sign it), its stable name and the AltStore source
+          ipa=$(find dl -type f -name 'Tubeless-*-ios.ipa' | head -1)
+          [ -n "$ipa" ] || { echo "::error::run $RUN_ID has no iPhone .ipa"; exit 1; }
+          cp "$ipa" "files/Tubeless-$VERSION-ios.ipa"
+          cp "$ipa" files/Tubeless-ios.ipa
+          # the publik edition's own app id, publik's token and the version publik is told
+          unzip -p "$ipa" 'Payload/Tubeless.app/Info.plist' > info.plist
+          python3 -c "import plistlib,sys; b=plistlib.load(open('info.plist','rb'))['CFBundleIdentifier']; print('ipa id', b); sys.exit(b != 'dev.tubeless.app.publik')"
+          [ "$(unzip -p "$ipa" 'Payload/Tubeless.app/publik-version.txt' | tr -d '[:space:]')" = "$VERSION" ] || { echo "::error::the .ipa does not carry publik-version $VERSION"; exit 1; }
+          unzip -p "$ipa" 'Payload/Tubeless.app/publik-app-token.txt' | grep -q . || [ "${{ steps.v.outputs.bootstrap }}" = true ] || { echo "::error::the .ipa has no publik app token"; exit 1; }
+          prev=""
+          if gh release download -R "$GITHUB_REPOSITORY" --pattern altstore.json --dir prev 2>/dev/null; then prev=prev/altstore.json; fi
+          python3 altstore/make-source.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" --ipa "files/Tubeless-$VERSION-ios.ipa" \
+            --build "$(sed -n 's/^app.versionCode=//p' gradle.properties)" --notes "Tubeless $VERSION (publik edition)" \
+            --branch main ${prev:+--previous "$prev"} -o files/altstore.json
           ls -la files
       - uses: actions/upload-artifact@v4
         with:

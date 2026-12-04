@@ -19,6 +19,7 @@ import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
+import app.tubeless.android.publik.Gate // publik edition
 import app.tubeless.engine.Net
 import app.tubeless.engine.Video
 import app.tubeless.engine.YouTube
@@ -78,7 +79,11 @@ class CarLibrary(private val ctx: Context) : MediaLibrarySession.Callback {
         if (params?.isRecent == true) return Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_NOT_SUPPORTED))
         L.lang = app.store.settings.value.lang.ifEmpty { "en" }
         val extras = Bundle().apply { putBoolean("android.media.browse.SEARCH_SUPPORTED", true) }
-        return Futures.immediateFuture(LibraryResult.ofItem(folder(ROOT, Brand.NAME), LibraryParams.Builder().setExtras(extras).build()))
+        // publik edition: nothing until publik says this phone is signed in
+        return future {
+            if (!Gate.confirm()) LibraryResult.ofError(LibraryResult.RESULT_ERROR_SESSION_AUTHENTICATION_EXPIRED)
+            else LibraryResult.ofItem(folder(ROOT, Brand.NAME), LibraryParams.Builder().setExtras(extras).build())
+        }
     }
 
     override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String): ListenableFuture<LibraryResult<MediaItem>> {
@@ -90,6 +95,7 @@ class CarLibrary(private val ctx: Context) : MediaLibrarySession.Callback {
     override fun onGetChildren(
         session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = future {
+        if (!Gate.confirm()) return@future LibraryResult.ofError(LibraryResult.RESULT_ERROR_SESSION_AUTHENTICATION_EXPIRED) // publik edition
         val items = when (parentId) {
             ROOT -> listOf(folder(HOME, tr("Home")), folder(SUBS, tr("Subscriptions")), folder(HISTORY, tr("History")), folder(LIBRARY, tr("Library")))
             LIBRARY -> buildList {
@@ -105,6 +111,7 @@ class CarLibrary(private val ctx: Context) : MediaLibrarySession.Callback {
 
     override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?): ListenableFuture<LibraryResult<Void>> {
         app.scope.launch {
+            if (!Gate.confirm()) return@launch // publik edition
             val found = runCatching { search(query) }.getOrDefault(emptyList())
             session.notifySearchResultChanged(browser, query, found.size, params)
         }
@@ -114,6 +121,7 @@ class CarLibrary(private val ctx: Context) : MediaLibrarySession.Callback {
     override fun onGetSearchResult(
         session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = future {
+        if (!Gate.confirm()) return@future LibraryResult.ofError(LibraryResult.RESULT_ERROR_SESSION_AUTHENTICATION_EXPIRED) // publik edition
         val found = shown[SEARCH].takeIf { lastQuery == query } ?: search(query)
         LibraryResult.ofItemList(pageOf(found.map { video(SEARCH, it) }, page, pageSize), params)
     }
@@ -129,8 +137,10 @@ class CarLibrary(private val ctx: Context) : MediaLibrarySession.Callback {
 
     /** "Hey Google, play … on Tubeless": the search's first video plays, the rest come after it; nothing said plays Home */
     override fun onAddMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: List<MediaItem>): ListenableFuture<List<MediaItem>> {
-        val q = mediaItems.firstOrNull()?.requestMetadata?.searchQuery ?: return Futures.immediateFuture(mediaItems)
+        val q = mediaItems.firstOrNull()?.requestMetadata?.searchQuery
         return future {
+            if (!Gate.confirm()) return@future emptyList() // publik edition: nothing plays before the sign-in
+            if (q == null) return@future mediaItems
             if (q.isBlank()) videos(HOME).also { shown[HOME] = it }.map { video(HOME, it) }
             else search(q).map { video(SEARCH, it) }
         }
@@ -138,6 +148,7 @@ class CarLibrary(private val ctx: Context) : MediaLibrarySession.Callback {
 
     /** Play in the car with nothing loaded: the last video you watched, where you left it */
     override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        if (!Gate.allowed) return Futures.immediateFailedFuture(UnsupportedOperationException("not signed in with publik")) // publik edition
         val hist = app.store.lib.value.hist.take(MAX).map { it.video() }
         if (hist.isEmpty()) return Futures.immediateFailedFuture(UnsupportedOperationException("nothing watched yet"))
         shown[HISTORY] = hist
@@ -207,6 +218,7 @@ class CarPlayer(private val ctx: Context, exo: Player, private val lib: CarLibra
     override fun setMediaItem(item: MediaItem, resetPosition: Boolean) = open(listOf(item), 0, C.TIME_UNSET)
 
     private fun open(items: List<MediaItem>, index: Int, startMs: Long) {
+        if (!Gate.allowed) return // publik edition: nothing plays before publik says signed in
         val picked = items.getOrNull(index.coerceAtLeast(0)) ?: return
         val (parent, id) = lib.split(picked.mediaId) ?: return
         val list = lib.shown[parent].orEmpty()

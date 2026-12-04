@@ -86,9 +86,34 @@ object Gate {
     fun afterPass(block: () -> Unit) { if (passed) block() else waiting += block }
 
     fun press(id: String) { pressed?.complete(id) }
+
+    /** publik confirmed this run (GET /wallet said claimed): for the parts that run without the gate's screen */
+    @Volatile private var confirmed = false
+    /** true once publik said "claimed" in this run (the gate passed, or [confirm] asked) */
+    val allowed: Boolean get() = passed || confirmed
+
+    /**
+     * For what can start without the app's window (Android Auto, Assistant, other media browsers): publik must say
+     * "claimed" now; no stored flag lets anything in, and offline nothing does. Asks publik at most once a minute.
+     */
+    suspend fun confirm(): Boolean {
+        if (allowed) return true
+        val now = System.currentTimeMillis()
+        if (now - lastAsked < 60_000) return false
+        lastAsked = now
+        return withContext(Dispatchers.IO) {
+            val stored = Publik.load() ?: return@withContext false
+            val ok = runCatching { Publik.readWallet(stored.key).wallet?.claimed == true }.getOrDefault(false)
+            if (ok) confirmed = true
+            ok
+        }
+    }
+    @Volatile private var lastAsked = 0L
     fun endSignIn(result: String) { signInUrl = null; viewEnded?.complete(result) }
 
     private fun signInScreen(note: String?) = GateScreen("sign_in", TITLE, SIGN_IN_BODY, note, listOf("sign_in" to "Sign in with publik"))
+    /** after the sign-in page reached /embed/done: a spinner, no button, while GET /wallet confirms it */
+    private val signingInScreen = GateScreen("signing_in", "Signing you in…", "", null, emptyList())
     private fun unreachableScreen(message: String?) = GateScreen("unreachable", TITLE, message ?: Publik.UNREACHABLE, null, listOf("retry" to "Retry"))
 
     /** Shows [s] until a button is tapped. */
@@ -120,8 +145,7 @@ object Gate {
                     is Publik.Provisioned.Ok -> p.stored
                 }
             val r = try { withContext(Dispatchers.IO) { Publik.readWallet(stored.key) } } catch (e: Exception) {
-                // publik did not answer: a phone that signed in before opens on that sign-in
-                if (stored.claimed) break
+                // publik did not answer: Retry (no way in from the stored flag, offline included)
                 ask(unreachableScreen(null)); continue
             }
             if (r.code == 401 || r.code == 403) {
@@ -139,7 +163,7 @@ object Gate {
                 val embed = Publik.embedUrlFor(w.embedUrl ?: stored.embedUrl, w.claimUrl ?: stored.claimUrl)
                 if (a == "sign_in") {
                     signNote = if (embed == null) SIGN_IN_NO_LINK else null
-                    if (embed != null) signIn(embed) // "done" or "closed": read GET /wallet again
+                    if (embed != null && signIn(embed) == "done") screen = signingInScreen // then read GET /wallet again
                 }
                 continue
             }
@@ -179,6 +203,13 @@ private fun GateView(screen: GateScreen?) {
     ) {
         if (screen == null) {
             CircularProgressIndicator(color = Accent)
+            return@Box
+        }
+        if (screen.buttons.isEmpty()) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                CircularProgressIndicator(color = Accent)
+                Text(screen.title, color = Color(0xFFB3B3B3), fontSize = 16.sp, textAlign = TextAlign.Center)
+            }
             return@Box
         }
         Column(

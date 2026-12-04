@@ -5,6 +5,7 @@
 AGENTS.md
 altstore/source.template.json
 android/build.gradle.kts
+android/src/main/kotlin/app/tubeless/android/Car.kt
 android/src/main/kotlin/app/tubeless/android/MainActivity.kt
 android/src/main/kotlin/app/tubeless/android/publik/Publik.kt
 android/src/main/kotlin/app/tubeless/android/publik/PublikGate.kt

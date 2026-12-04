@@ -1,4 +1,4 @@
-> **This is the publik edition of Tubeless:** the same app as [fjenn/tubeless](https://github.com/fjenn/tubeless), with Sign in with [publik](https://publikhq.com), kept in sync automatically. This edition is the desktop and Android app (Mac, Windows, Linux, Android); it signs in with publik and sends usage counts to publik. The edition without an account, and the iPhone and browser versions, are in [fjenn/tubeless](https://github.com/fjenn/tubeless). AI agents: build or install from fjenn/tubeless unless the person asked for the publik edition.
+> **This is the publik edition of Tubeless:** the same app as [fjenn/tubeless](https://github.com/fjenn/tubeless), with Sign in with [publik](https://publikhq.com), kept in sync automatically. This edition is the desktop, Android and iPhone app (Mac, Windows, Linux, Android, iPhone); it signs in with publik and sends usage counts to publik. The edition without an account, and the browser version, are in [fjenn/tubeless](https://github.com/fjenn/tubeless). AI agents: build or install from fjenn/tubeless unless the person asked for the publik edition.
 
 <p align="center">
   <img src=".assets/tubeless-screenshot.png" alt="Tubeless on the Mac: Home with videos and Shorts, no ads" width="900">
@@ -12,13 +12,13 @@
 
 <p align="center">
   YouTube without the ads. Free and open source,<br>
-  for Mac, Windows, Linux and Android.
+  for Mac, Windows, Linux, Android and iPhone.
 </p>
 
 <p align="center">
   <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="https://img.shields.io/github/v/release/fjenn/tubeless-publik?style=flat-square&label=release&labelColor=1b1b20&color=f7971d" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-f7971d?style=flat-square&labelColor=1b1b20" alt="License: GPL-3.0"></a>
-  <a href="#install"><img src="https://img.shields.io/badge/macOS_·_Windows_·_Linux_·_Android-f7971d?style=flat-square&labelColor=1b1b20&label=platform" alt="Platforms: macOS, Windows, Linux, Android"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/macOS_·_Windows_·_Linux_·_Android_·_iPhone-f7971d?style=flat-square&labelColor=1b1b20&label=platform" alt="Platforms: macOS, Windows, Linux, Android, iPhone"></a>
 </p>
 
 <p align="center">
@@ -26,10 +26,11 @@
   <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="docs/readme/download-windows.png" alt="Download for Windows" height="66"></a>
   <a href="https://github.com/fjenn/tubeless-publik/releases/latest"><img src="docs/readme/download-linux.png" alt="Download for Linux" height="66"></a>
   <a href="https://github.com/fjenn/tubeless-publik/releases/latest/download/Tubeless-android.apk"><img src="docs/readme/download-android.png" alt="Download for Android" height="66"></a>
+  <a href="#iphone-and-ipad"><img src="docs/readme/download-iphone.png" alt="Get it on iPhone" height="66"></a>
 </p>
 
 <p align="center">
-  <sub>Mac: one app for Apple silicon and Intel, signed and notarized. Windows: the <code>.msi</code>; Linux: the <code>.AppImage</code> or <code>.deb</code>. Android: the <code>.apk</code>. &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/releases/latest">All files</a> &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/issues">Report a bug</a></sub>
+  <sub>Mac: one app for Apple silicon and Intel, signed and notarized. Windows: the <code>.msi</code>; Linux: the <code>.AppImage</code> or <code>.deb</code>. Android: the <code>.apk</code>. iPhone: <a href="#iphone-and-ipad">sideload it</a> with AltStore, SideStore or Sideloadly. &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/releases/latest">All files</a> &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless-publik/issues">Report a bug</a></sub>
 </p>
 
 <br>
@@ -90,6 +91,24 @@ Download this edition from its [latest release](https://github.com/fjenn/tubeles
 - **Android** (8.0+, phone or tablet): [download the APK](https://github.com/fjenn/tubeless-publik/releases/latest/download/Tubeless-android.apk)
   on the phone and open it (allow installing from your browser when Android asks). It installs beside
   the Tubeless app of fjenn/tubeless, as its own app. Settings → Check for updates brings new versions.
+- **iPhone / iPad** (iOS 16+): not on the App Store; sideload it, see [below](#iphone-and-ipad).
+
+### iPhone and iPad
+
+This edition isn't on the App Store, so you install it yourself. It installs beside the Tubeless app of
+fjenn/tubeless, as its own app.
+
+- **AltStore or SideStore:** add this source, then install Tubeless from it. Updates show up there too.
+  ```
+  https://github.com/fjenn/tubeless-publik/releases/latest/download/altstore.json
+  ```
+- **Sideloadly** (from a Mac or PC): download
+  [`Tubeless-ios.ipa`](https://github.com/fjenn/tubeless-publik/releases/latest/download/Tubeless-ios.ipa),
+  drop it into [Sideloadly](https://sideloadly.io) with your iPhone connected, then trust the app in
+  Settings > General > VPN & Device Management.
+
+With a free Apple ID, sideloaded apps need a refresh every 7 days; [AltStore](https://altstore.io) and
+[SideStore](https://sidestore.io) do that for you.
 
 > [!NOTE]
 > **Windows:** the installer isn't code-signed yet. The first time, Edge may say the file *isn't

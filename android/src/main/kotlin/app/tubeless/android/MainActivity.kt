@@ -103,12 +103,13 @@ class MainActivity : ComponentActivity() {
         // the media notification; a TV has none worth asking for (and the question would take the remote's focus)
         // publik edition: asked once the person is past Sign in with publik, never over it
         app.tubeless.android.publik.Gate.afterPass { if (Build.VERSION.SDK_INT >= 33 && !state.platform.tv) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
-        handle(intent)
+        val first = intent
+        app.tubeless.android.publik.Gate.afterPass { handle(first) } // publik edition: a link opens once the person is past the gate
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handle(intent)
+        app.tubeless.android.publik.Gate.afterPass { handle(intent) } // publik edition
     }
 
     /** a shared or opened YouTube link */

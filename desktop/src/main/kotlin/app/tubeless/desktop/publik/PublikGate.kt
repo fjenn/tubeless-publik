@@ -67,6 +67,10 @@ object Gate {
     var passed by mutableStateOf(false)
         private set
 
+    private val passedSignal = CompletableDeferred<Unit>()
+    /** Returns once the person is past the gate (what starts on its own, such as TUBELESS_AUTOPLAY, waits for it). */
+    suspend fun awaitPass() = passedSignal.await()
+
     private val presses = Channel<String>(Channel.CONFLATED)
     private var started = false
 
@@ -74,6 +78,8 @@ object Gate {
 
     fun signInScreen(note: String?, browser: Boolean = true) =
         GateScreen("sign_in", SIGN_IN_TITLE, if (browser) SIGN_IN_BODY_BROWSER else SIGN_IN_BODY, note, listOf("sign_in" to "Sign in with publik"))
+    /** after the sign-in window reached /embed/done: a spinner, no button, while GET /wallet confirms it */
+    private val signingInScreen = GateScreen("signing_in", "Signing you in…", "", null, emptyList())
     fun unreachableScreen(message: String?) =
         GateScreen("unreachable", SIGN_IN_TITLE, message?.takeIf { it.isNotBlank() } ?: Publik.UNREACHABLE, null, listOf("retry" to "Retry"))
 
@@ -171,7 +177,10 @@ object Gate {
                 val embed = Publik.embedUrl(wallet)
                 if (!inAppFailed && embed != null && PublikWebView.exe != null) {
                     if (ask(signInScreen(null, browser = false)) == "sign_in") {
-                        if (withContext(Dispatchers.IO) { PublikWebView.signIn(embed) } == null) inAppFailed = true
+                        when (withContext(Dispatchers.IO) { PublikWebView.signIn(embed) }) {
+                            null -> inAppFailed = true
+                            "done" -> screen = signingInScreen
+                        }
                     }
                 } else {
                     waitForSignIn(key, wallet)
@@ -190,6 +199,7 @@ object Gate {
         ensureSignedIn()
         screen = null
         passed = true
+        passedSignal.complete(Unit)
         Publik.startTelemetry()
     }
 }
@@ -217,6 +227,13 @@ private fun GateView(screen: GateScreen?) {
         contentAlignment = Alignment.Center,
     ) {
         if (screen == null) return@Box
+        if (screen.buttons.isEmpty()) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                androidx.compose.material3.CircularProgressIndicator(color = Accent)
+                Text(screen.title, color = Color(0xFFB3B3B3), fontSize = 16.sp, textAlign = TextAlign.Center)
+            }
+            return@Box
+        }
         Column(
             Modifier.widthIn(max = 440.dp).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
