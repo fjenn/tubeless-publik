@@ -288,6 +288,19 @@ fun ShortsScreen(app: AppState) {
             }
         }
     }
+    // the player failed on this Short (its links ran out or were refused): fresh ones once, on from where it stopped
+    LaunchedEffect(Unit) {
+        val asked = HashSet<String>()
+        player.state.collect { st ->
+            val v = current ?: return@collect
+            if (st.videoId != v.id || st.error == null || app.offline.stream(v.id) != null || !asked.add(v.id)) return@collect
+            streams.remove(v.id)
+            scope.launch {
+                val s = runCatching { streamOf(v.id) }.getOrNull() ?: return@launch
+                if (current?.id == v.id) player.load(s, optionsFor(v, s).copy(startMs = st.positionMs))
+            }
+        }
+    }
     // the simulator check (`-shortswipe <ms>`): the next Short every so often, as a swipe would
     LaunchedEffect(Unit) {
         val every = E2E.shortsSwipeMs.takeIf { it > 0 } ?: return@LaunchedEffect

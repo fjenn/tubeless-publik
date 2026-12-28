@@ -32,7 +32,17 @@ object Quality {
         }?.second ?: ok.last().second
     }
 
-    /** [fit] for a stream's video formats; [cap] is the user's pick ([AUTO]: none) */
+    /**
+     * The picture height a quality picked in Settings ([pick], [AUTO]: none) stands for. "480p" is a video's short
+     * side: an upright one's is 480×854, and with 480 taken as its height it was played at 240p.
+     */
+    fun limit(video: List<Format>, pick: Int): Int {
+        if (pick == AUTO || pick <= 0) return AUTO
+        val f = video.filter { it.width > 0 && it.height > it.width }.maxByOrNull { it.height } ?: return pick
+        return (pick.toDouble() * f.height / f.width * 1.02).toInt()      // sizes are rounded: 854, not 853
+    }
+
+    /** [fit] for a stream's video formats; [cap] is the height to stay under ([AUTO]: none) */
     fun height(video: List<Format>, cap: Int, screenW: Int, screenH: Int): Int {
         if (cap != AUTO && cap > 0) return cap
         return fit(screenW, screenH, video.map { it.width to it.height }.distinct()).takeIf { it > 0 } ?: AUTO

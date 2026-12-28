@@ -12,6 +12,9 @@ import app.tubeless.web.toByteArray
  *   only this extension's own requests; Origin and Referer for youtube.com are set the same way
  */
 object Net {
+    /** the browser picks the address and a page can't change that (Road) */
+    suspend fun otherFamily(now: Int): Int = 0
+
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String {
         val text = call("GET", url, null, headers)
         return if (Vtt.isCaption(url)) Vtt.clean(text) else text

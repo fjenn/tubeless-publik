@@ -41,6 +41,9 @@ pub const ADD_URL: &str = "https://accounts.google.com/AddSession?service=youtub
 pub const SAFARI_UA: &str =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
 
+/// no passkeys: this web view can't do them, and says it can
+pub const NO_PASSKEYS: &str = include_str!("no_passkeys.js");
+
 /// FNV-1a, 128 bit: the WKWebsiteDataStore identifier of a profile (same as the signin-helper's).
 /// The start state is the hash after the store's fixed name prefix (folded in once, so the identifiers
 /// of web view stores saved by earlier versions stay the same).
@@ -225,6 +228,7 @@ mod mac {
         let builder = WebViewBuilder::new()
             .with_url(url)
             .with_user_agent(SAFARI_UA)
+            .with_initialization_script(NO_PASSKEYS)
             .with_bounds(rect(r.0, r.1, r.2, r.3))
             .with_data_store_identifier(store_id(&profile))
             .with_navigation_handler(move |u| {

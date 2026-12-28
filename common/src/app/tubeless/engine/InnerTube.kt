@@ -1,12 +1,15 @@
 package app.tubeless.engine
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import app.tubeless.engine.Volatile
 
 /**
@@ -134,7 +137,8 @@ object InnerTube {
     @Volatile var identityFile: okio.Path? = null
     @Volatile private var visitorData: String? = null
     private val visitorLock = Mutex()
-    private val rerolls = ArrayList<Long>()
+    /** when the last new visitors were asked for: kept with the identity, so a restart doesn't forget them */
+    private var rerolls = emptyList<Long>()
     private const val VISITOR_MAX_AGE = 7 * 86400L
     private const val REROLL_LIMIT = 2
     private const val REROLL_WINDOW = 6 * 3600L
@@ -145,7 +149,7 @@ object InnerTube {
     suspend fun visitor(): String? {
         visitorData?.let { return it }
         return visitorLock.withLock {
-            visitorData ?: (restore() ?: fetchVisitor())?.also { visitorData = it; Accounts.visitorChanged(it) }
+            visitorData ?: (restore() ?: fetchVisitor()?.also(::save))?.also { visitorData = it; Accounts.visitorChanged(it) }
         }
     }
 
@@ -153,32 +157,41 @@ object InnerTube {
         val o = identityFile?.readTextOrNull()?.let(::parse)
         val v = o.at("visitorData").str
         val at = o.at("at").long ?: 0
+        rerolls = o.at("rerolls").arr.mapNotNull { it.long }
         v?.takeIf { it.isNotBlank() && now() - at in 0 until VISITOR_MAX_AGE }
     } catch (e: Exception) { null }
 
     private fun save(v: String) {
         val f = identityFile ?: return
         runCatching {
-            f.writeText(buildJsonObject { put("visitorData", v); put("at", now()) }.toString())
+            f.writeText(buildJsonObject { put("visitorData", v); put("at", now()); put("rerolls", JsonArray(rerolls.map(::JsonPrimitive))) }.toString())
         }
     }
 
     private suspend fun fetchVisitor(): String? = try {
         val body = buildJsonObject { put("context", context(Clients.WEB, null)) }
         val d = parse(Net.post("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false", body.toString(), headers(Clients.WEB, null)))
-        d.at("responseContext.visitorData").str?.takeIf { it.isNotBlank() }?.also(::save)
+        d.at("responseContext.visitorData").str?.takeIf { it.isNotBlank() }
     } catch (e: Exception) { null }
 
-    /** Replaces a walled visitor identity. At most twice in six hours, so a walled network can't loop. */
-    suspend fun reroll(): Boolean = visitorLock.withLock {
+    /**
+     * Replaces the visitor identity [bad] (walled, or its links cut short). At most twice in six hours, so a walled
+     * network can't loop. Videos opened together share one: true, with nothing asked, when another already replaced it.
+     */
+    suspend fun reroll(bad: String?): Boolean = visitorLock.withLock {
+        if (visitorData != bad) return@withLock true
         val t = now()
-        rerolls.removeAll { t - it >= REROLL_WINDOW }
+        rerolls = rerolls.filter { t - it in 0 until REROLL_WINDOW }
         if (rerolls.size >= REROLL_LIMIT) return@withLock false
-        val fresh = fetchVisitor() ?: return@withLock false
-        rerolls += t
-        visitorData = fresh
-        Accounts.visitorChanged(fresh)
-        true
+        // a video closed meanwhile doesn't throw the new identity away: the others wait for it
+        withContext(NonCancellable) {
+            val fresh = fetchVisitor() ?: return@withContext false
+            rerolls = rerolls + t
+            save(fresh)
+            visitorData = fresh
+            Accounts.visitorChanged(fresh)
+            true
+        }
     }
 
     internal fun headers(c: Client, visitor: String?, signed: Boolean = false, session: Boolean = signed) = buildMap {

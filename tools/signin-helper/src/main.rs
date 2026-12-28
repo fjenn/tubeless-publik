@@ -206,6 +206,8 @@ fn main() {
     {
         use wry::WebViewBuilderExtDarwin;
         builder = builder.with_data_store_identifier(store_id(&a.profile));
+        // Windows' web view asks Windows Hello itself, and Linux's says it has none
+        builder = builder.with_initialization_script(include_str!("no_passkeys.js"));
     }
     #[cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))]
     let webview = {

@@ -194,7 +194,7 @@ internal object CastServer {
         var last: IOException? = null
         repeat(3) {
             try {
-                val r = Net.client.newCall(Request.Builder().url(url).header("Range", "bytes=$from-$to").build()).execute()
+                val r = Net.calls.newCall(Request.Builder().url(url).header("Range", "bytes=$from-$to").build()).execute()
                 if (r.code == 206 || r.code == 200) return r
                 r.close()
                 last = IOException("HTTP ${r.code}")
@@ -252,7 +252,7 @@ internal object CastServer {
     /** a live stream's HLS playlist, its every address turned into one of ours */
     private fun playlist(url: String, headOnly: Boolean, out: OutputStream) {
         val text = try {
-            Net.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            Net.calls.newCall(Request.Builder().url(url).build()).execute().use { r ->
                 if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                 r.body?.string() ?: ""
             }

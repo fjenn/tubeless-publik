@@ -13,6 +13,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import kotlinx.coroutines.CancellationException
+import kotlin.concurrent.Volatile
 
 /**
  * The one HTTP client of the app on iOS (Apple's URLSession, through Ktor). The same two calls as
@@ -31,7 +32,26 @@ object Net {
         throw okio.IOException("The Internet connection appears to be offline. (test)")
     }
 
-    val client = HttpClient(Darwin) {
+    val client = make(0)
+
+    /** over IPv4 (Road): the same through the [Tunnel], and the port it was made for */
+    @Volatile private var over4: Pair<Int, HttpClient>? = null
+
+    private fun client(url: String): HttpClient {
+        if (dead || Road.of(url) != 4) return client
+        val port = Tunnel.port()
+        if (port == 0) return client
+        return over4?.takeIf { it.first == port }?.second ?: make(port).also { over4 = port to it }
+    }
+
+    /** the family to ask YouTube over instead of [now] (Road.family); 0 when there is no other. The system takes IPv6 where there is one */
+    suspend fun otherFamily(now: Int): Int = when {
+        now == 4 -> 6
+        kotlinx.coroutines.withContext(Sys.IO) { Tunnel.ipv6() } -> 4
+        else -> 0
+    }
+
+    private fun make(tunnel: Int) = HttpClient(Darwin) {
         expectSuccess = false
         // no shared cookie store: URLSession would otherwise keep the account's Set-Cookie and send it on the
         // anonymous stream calls too. The account's cookies are sent by hand (Accounts, S3), like OkHttp on the JVM.
@@ -42,6 +62,7 @@ object Net {
                 setHTTPCookieStorage(null)
                 if (dead) setConnectionProxyDictionary(mapOf<Any?, Any?>("HTTPEnable" to 1, "HTTPProxy" to "127.0.0.1", "HTTPPort" to 9,
                     "HTTPSEnable" to 1, "HTTPSProxy" to "127.0.0.1", "HTTPSPort" to 9))
+                else if (tunnel > 0) setConnectionProxyDictionary(mapOf<Any?, Any?>("HTTPSEnable" to 1, "HTTPSProxy" to "127.0.0.1", "HTTPSPort" to tunnel))
             }
         }
         install(HttpTimeout) {
@@ -65,7 +86,7 @@ object Net {
         local(url)?.let { return it }
         if (dead) refuse(url)
         val r: HttpResponse = try {
-            client.request(url) { this.method = HttpMethod.Get; headers.forEach { (k, v) -> header(k, v) } }
+            client(url).request(url) { this.method = HttpMethod.Get; headers.forEach { (k, v) -> header(k, v) } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -91,7 +112,7 @@ object Net {
         if (!url.startsWith("http", ignoreCase = true)) throw okio.IOException("not a web address")
         if (dead) refuse(url)
         val r: HttpResponse = try {
-            client.request(url) {
+            client(url).request(url) {
                 this.method = method
                 ServerVideo.authFor(url)?.takeIf { headers.keys.none { it.equals("Authorization", true) } }?.let { header("Authorization", it) }
                 headers.filter { it.value.isNotEmpty() && it.key != InnerTube.SESSION_MARK }.forEach { (k, v) -> header(k, v) }

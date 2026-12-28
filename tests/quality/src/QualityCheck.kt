@@ -17,6 +17,14 @@ fun check(): Int {
     eq("fit no screen", Quality.fit(0, 0, wide), 2160)
     val shorts = listOf(1080 to 1920, 720 to 1280)
     eq("fit Short on iPhone", Quality.fit(1206, 2622, shorts), 1920)
+    fun sizes(l: List<Pair<Int, Int>>) = l.map { (w, h) -> Format(0, "", "video/x", "avc1", height = h, width = w) }
+    val upright = listOf(240 to 426, 360 to 640, 480 to 854, 720 to 1280, 1080 to 1920)
+    fun picked(l: List<Pair<Int, Int>>, pick: Int) = Quality.best(sizes(l), Quality.limit(sizes(l), pick))?.height
+    eq("480p picked, wide video", picked(wide, 480), 480)
+    eq("480p picked, upright video", picked(upright, 480), 854)
+    eq("1080p picked, upright video", picked(upright, 1080), 1920)
+    eq("144p picked, nothing that small", picked(upright, 144), 426)
+    eq("no pick", Quality.limit(sizes(upright), Quality.AUTO), Quality.AUTO)
     fun f(itag: Int, c: String, h: Int, fps: Int, br: Int, len: Long) = Format(itag, "", "video/x", c, height = h, width = h * 16 / 9, fps = fps, bitrate = br, contentLength = len)
     val norway = listOf(f(313, "vp9", 2160, 30, 17951000, 77864), f(401, "av01.0.12M.08", 2160, 30, 17336000, 47125),
         f(137, "avc1.640028", 1080, 30, 5509000, 10473), f(248, "vp9", 1080, 30, 3530000, 6428), f(399, "av01.0.08M.08", 1080, 30, 3315000, 5305),

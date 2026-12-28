@@ -158,5 +158,7 @@ object WatchTimeHooks {
             WatchTime.tick(v.id, st.positionMs / 1000.0, st.durationMs / 1000.0, st.playing)
         }
         Playback.onEnd += { _, v -> WatchTime.end(v.id) }
+        // closed half way: opened again it is a new watch (at the top of the account's history), not the old one going on
+        Playback.onClose += { _, v -> WatchTime.end(v.id) }
     }
 }

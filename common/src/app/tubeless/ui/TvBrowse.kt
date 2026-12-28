@@ -179,6 +179,8 @@ private object TvHomeCache {
     val rec = mutableStateListOf<Video>()
     val topics = mutableStateListOf<Pair<String, List<Video>>>()
     var at = 0L
+    /** whose Home it is: the person watching and their sign-in */
+    var of: Any? = null
 }
 
 /**
@@ -195,26 +197,34 @@ fun TvHome(app: AppState) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val noShorts = app.noShorts
+    // signed in or out, or someone else watching: another Home (it kept the signed-out videos for half an hour)
+    val who = app.store.people.state.collectAsState().value.current to app.account
+    var loadingFor by remember { mutableStateOf<Any?>(null) }
     suspend fun load() {
-        if (loading || settings.homeOff) return
-        loading = true; error = null
+        if (loading && loadingFor == who || settings.homeOff) return
+        loading = true; loadingFor = who; error = null
+        if (TvHomeCache.of != who) { TvHomeCache.rec.clear(); TvHomeCache.topics.clear(); TvHomeCache.at = 0; TvHomeCache.of = who }
         try {
             coroutineScope {
                 val topics = listOf("Music", "Live", "Gaming").map { k ->
                     async { k to runCatching { YouTube.channel(TOPICS[k]!!, null as String?).items.items.filterIsInstance<Video>() }.getOrDefault(emptyList()) }
                 }
                 val got = app.rec.home(48).ifEmpty { app.rec.popular(!noShorts) }   // YouTube's Home empty: popular instead
+                if (TvHomeCache.of != who) return@coroutineScope       // signed in meanwhile: that Home loads by itself
                 TvHomeCache.rec.clear(); TvHomeCache.rec.addAll(got.filter { !(noShorts && it.short) })
                 TvHomeCache.topics.clear()
                 TvHomeCache.topics.addAll(topics.map { it.await() }.map { (k, l) -> k to l.filter { !it.short && !it.members } }.filter { it.second.isNotEmpty() })
                 TvHomeCache.at = Sys.nowMs()
+                E2E.log("tv_home_loaded", "items" to got.size, "account" to app.account)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             error = e.message ?: tr("Something went wrong")
-        } finally { loading = false }
+        } finally { if (loadingFor == who) loading = false }
     }
-    LaunchedEffect(Unit) {
-        if (TvHomeCache.rec.isEmpty() || Sys.nowMs() - TvHomeCache.at > 30 * 60_000) load()
+    LaunchedEffect(who) {
+        if (TvHomeCache.of != who || TvHomeCache.rec.isEmpty() || Sys.nowMs() - TvHomeCache.at > 30 * 60_000) load()
     }
     // the subscription feed, as the Subscriptions page keeps it
     var subsFeed by remember { mutableStateOf(app.feed.cached().filter { it.channelId in lib.subs }) }

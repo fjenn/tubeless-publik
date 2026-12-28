@@ -435,7 +435,7 @@ class Offline(private val app: AppState) {
                 var got = 0L
                 var code = 0
                 try {
-                    val r = Net.client.newCall(Request.Builder().url(url).header("Range", "bytes=$have-$to").build()).execute()
+                    val r = Net.calls.newCall(Request.Builder().url(url).header("Range", "bytes=$have-$to").build()).execute()
                     code = r.code
                     if (code == 403 || code == 410) {
                         r.close()

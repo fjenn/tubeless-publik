@@ -42,6 +42,8 @@ class Playback(private val app: AppState) {
         val onTick = mutableListOf<(Playback, Video, PlayerState) -> Unit>()
         /** the current video played to its end */
         val onEnd = mutableListOf<(Playback, Video) -> Unit>()
+        /** the player was closed on this video */
+        val onClose = mutableListOf<(Playback, Video) -> Unit>()
     }
 
     var video by mutableStateOf<Video?>(null)
@@ -213,7 +215,12 @@ class Playback(private val app: AppState) {
     private var prefetched = false      // the next video was asked for ahead (Streams)
     private var learned = false
     private var endHandled = false
-    private var refreshed = false       // the streams were asked for again once after the player failed
+    /** the player failed and fresh links are on their way: a spinner meanwhile, not the player's error */
+    var refreshing by mutableStateOf(false)
+        private set
+    private var refreshes = 0           // how often this video's links were asked for again
+    private var refreshAt = 0L          // where it was the last time (ms)
+    private var going = true            // it was playing when the player failed (not paused): it goes on by itself
     private var openedAt = 0L           // when this video was opened (the E2E log's time to first frame)
     private var playLogged = false
     private val player get() = app.player
@@ -227,10 +234,14 @@ class Playback(private val app: AppState) {
             player.state.collectLatest { s ->
                 val v = video ?: return@collectLatest
                 if (s.videoId != v.id) return@collectLatest
-                if (s.error != null && !refreshed) { refreshed = true; refresh(v, s.positionMs); return@collectLatest }
+                if (s.error == null) going = s.playing || s.buffering
+                else if (refreshing) return@collectLatest
+                else if (refreshes == 0 || (refreshes < 10 && s.positionMs > refreshAt + 20_000)) { refresh(v, maxOf(s.positionMs, 0L)); return@collectLatest }
                 // the last way there is (SABR) brought nothing at all: say why instead of the player's "Source error"
                 if (s.error != null && !playLogged && stream?.client == "WEB_SABR" && error == null) { playLogged = true; noPlay(v, null); return@collectLatest }
                 if (s.error != null && !playLogged) { playLogged = true; E2E.log("player_error", "videoId" to v.id, "message" to s.error, "client" to stream?.client) }
+                // it stopped part way and fresh links stopped at once too: the reason, with Try again
+                if (s.error != null && watchedMs > 0 && error == null) { noPlay(v, null); return@collectLatest }
                 if (s.positionMs > watchedMs) watchedMs = s.positionMs
                 if (!prefetched && s.durationMs > 0 && s.positionMs > s.durationMs - 20_000 && !store.settings.value.calm) {
                     prefetched = true
@@ -295,7 +306,7 @@ class Playback(private val app: AppState) {
         prefetched = false
         learned = false
         endHandled = false
-        refreshed = false
+        refreshing = false; refreshes = 0; refreshAt = 0; going = true
         loop = false
         segments = emptyList(); skippable = null; justSkipped = null; skipped.clear()
         job?.cancel()
@@ -371,8 +382,10 @@ class Playback(private val app: AppState) {
         else -> e.message
     }
 
-    /** [v] never started and nothing is left to try: [e] says why, else what the usual clients were told */
+    /** [v] never started, or stopped part way, and nothing is left to try: [e] says why, else what the usual clients were told */
     private fun noPlay(v: Video, e: YtError?) {
+        // what was fetched ahead doesn't play on behind the message
+        if (watchedMs > 0) player.pause()
         errorAge = e?.kind == YtError.Kind.AGE
         error = when {
             e != null -> reason(e)
@@ -481,20 +494,30 @@ class Playback(private val app: AppState) {
      * The player couldn't load the streams it was given: their addresses are tied to the network
      * they were asked from, so a device that has since moved (Wi-Fi, mobile data, a VPN) or a
      * server whose way out to YouTube changed gets them refused ("resource unavailable" on
-     * iPad). Ask for them afresh once and carry on from where it stopped; only if that fails too
-     * does the error stay on screen. A saved copy plays from the device and isn't asked again.
+     * iPad). Ask for them afresh and carry on from where it stopped; only if they fail too, before it
+     * got any further, is the reason shown. A saved copy plays from the device and isn't asked again.
      */
     private fun refresh(v: Video, atMs: Long) {
-        val sabr = stream?.client == "WEB_SABR"
+        refreshes++; refreshAt = atMs
         if (app.offline.stream(v.id) != null) return
+        val was = stream
+        val play = going
+        refreshing = true
+        Streams.forget(v.id)
+        E2E.log("play_refresh", "videoId" to v.id, "atMs" to atMs, "client" to was?.client)
         app.scope.launch {
             val s = try { YouTube.stream(v.id) } catch (e: Exception) {
-                if (e is YtError && sabr && !playLogged && video?.id == v.id) { playLogged = true; noPlay(v, e) }
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (video?.id != v.id || stream !== was) return@launch
+                refreshing = false
+                if (e is YtError && (watchedMs > 0 || was?.client == "WEB_SABR" && !playLogged)) { playLogged = true; noPlay(v, e) }
                 return@launch
             }
-            if (video?.id != v.id) return@launch
+            // another video, or this one opened again meanwhile
+            if (video?.id != v.id || stream !== was) return@launch
+            refreshing = false
             stream = s
-            start(s, atMs / 1000)
+            start(s, atMs / 1000, play)
         }
     }
 
@@ -563,6 +586,7 @@ class Playback(private val app: AppState) {
     fun close() {
         cancelUpNext()
         finishCurrent()
+        video?.let { v -> for (f in onClose) f(this, v) }
         job?.cancel()
         player.stop()
         video = null; stream = null; details = null; error = null; errorAge = false; queue = emptyList(); ownQueue = false

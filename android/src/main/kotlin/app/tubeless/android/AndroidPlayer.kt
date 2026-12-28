@@ -58,6 +58,7 @@ import app.tubeless.engine.Caption
 import app.tubeless.engine.Dash
 import app.tubeless.engine.Format
 import app.tubeless.engine.Net
+import app.tubeless.engine.Quality
 import app.tubeless.engine.Stream
 import app.tubeless.engine.YouTube
 import app.tubeless.ui.PlayOptions
@@ -100,7 +101,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
             ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     }
 
-    private val dataSource = DefaultDataSource.Factory(ctx, OkHttpDataSource.Factory(Net.client))
+    private val dataSource = DefaultDataSource.Factory(ctx, OkHttpDataSource.Factory(Net.calls))
 
     /**
      * The memory this app may use. The read-ahead lives there: ExoPlayer's usual ~130 MB of video is more than a
@@ -221,8 +222,6 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
     private var dropped = 0
     /** the video whose sound went to the E2E log */
     private var audioLogged: String? = null
-    private var refreshedId: String? = null
-    private var refreshedAt = 0L
 
     // before init: init hands it to Perks and the analytics listener
     private val fx by lazy { Fx() }
@@ -243,22 +242,9 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                 app.tubeless.ui.E2E.log("audio_pick", "videoId" to s.id, "lang" to (sel.language ?: ""), "name" to (sel.label ?: ""),
                     "offline" to (s.client == "offline"), "choices" to a.size)
             }
+            // links that ran out or were refused: Playback (and ShortsScreen) asks for fresh ones and carries on
             override fun onPlayerError(error: PlaybackException) {
                 st.update { it.copy(error = error.message ?: error.errorCodeName) }
-                // stream URLs expire after a few hours: fetch fresh ones and carry on
-                val s = stream ?: return
-                // once per video and few minutes: links refused again right away (a TV answer whose start ad
-                // still holds them, a blocked address) would otherwise load, fail and load again for ever (#101)
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && (refreshedId != s.id || now - refreshedAt > 180_000L)) {
-                    refreshedId = s.id; refreshedAt = now
-                    val pos = exo.currentPosition
-                    scope.launch {
-                        runCatching { YouTube.stream(s.id) }.onSuccess { fresh ->
-                            if (stream?.id == s.id) load(fresh, opts.copy(startMs = pos))
-                        }
-                    }
-                }
             }
         })
         exo.addAnalyticsListener(object : AnalyticsListener {
@@ -387,12 +373,14 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
             awaitingPicture = other && !car && !o.audioOnly)
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setMinVideoSize(0, 0)
-            .setMaxVideoSize(Int.MAX_VALUE, o.maxHeight)
+            .setMaxVideoSize(Int.MAX_VALUE, Quality.limit(s.video, o.maxHeight))
             .setPreferredAudioLanguage(audioLang)      // null: the original track (the manifest's "main" one)
             .setPreferredTextLanguage(caption?.lang)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, caption == null)
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, car || o.audioOnly)
             .build()
+        // the same Short again with fresh links (the old ones were refused): not from what was buffered with the old ones
+        if (!other) preloaded.remove(s.id)?.let { preloads.remove(it) }
         // a Short buffered ahead (preload) plays from what it has: its first frame comes at once
         val pre = preloaded[s.id]?.takeIf { loadedCaption == null && !car && !o.audioOnly }?.let { preloads.getMediaSource(it) }
         if (s.id == standbyId) standbyId = null
@@ -425,7 +413,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         if (s.id in preloaded || s.id == stream?.id) return
         // the preload picks the tracks the player will: the same height cap and sound
         preloadSelector?.let { sel ->
-            sel.setParameters(sel.buildUponParameters().setMaxVideoSize(Int.MAX_VALUE, o.maxHeight).setPreferredAudioLanguage(o.audioLang))
+            sel.setParameters(sel.buildUponParameters().setMaxVideoSize(Int.MAX_VALUE, Quality.limit(s.video, o.maxHeight)).setPreferredAudioLanguage(o.audioLang))
         }
         val m = item(s, o, null, null)
         preloaded[s.id] = m
@@ -488,7 +476,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
 
     override fun setHeight(h: Int) {
         val p: TrackSelectionParameters.Builder = exo.trackSelectionParameters.buildUpon()
-        if (h <= 0) p.setMinVideoSize(0, 0).setMaxVideoSize(Int.MAX_VALUE, opts.maxHeight)
+        if (h <= 0) p.setMinVideoSize(0, 0).setMaxVideoSize(Int.MAX_VALUE, Quality.limit(stream?.video.orEmpty(), opts.maxHeight))
         else p.setMinVideoSize(0, h).setMaxVideoSize(Int.MAX_VALUE, h)
         exo.trackSelectionParameters = p.build()
         sync()

@@ -1,0 +1,43 @@
+// Playback tests against a made-up YouTube on this computer (nothing leaves it), wired in from outside the build files:
+//
+//   ./gradlew --init-script tests/streams/streams.init.gradle :desktop:streamsCheck               # all (about 2 minutes)
+//   ./gradlew --init-script tests/streams/streams.init.gradle :desktop:streamsCheck -Ponly=short  # names with "short"
+//   ./gradlew --init-script tests/streams/streams.init.gradle :desktop:packagedMethodsCheck       # the packaged app's Java has SABR and TV
+//
+// The app's code runs as it is, over real HTTPS connections: see tests/streams/src/FakeYouTube.kt.
+allprojects { p ->
+    p.plugins.withId('org.jetbrains.kotlin.jvm') {
+        if (p.path != ':desktop') return
+        def s = p.sourceSets.create('streams')
+        p.kotlin.sourceSets.getByName('streams').kotlin.srcDir(p.rootProject.file('tests/streams/src'))
+        def comps = p.kotlin.target.compilations
+        comps.getByName('streams').associateWith(comps.getByName('main'))
+        p.configurations.getByName('streamsImplementation').extendsFrom(p.configurations.getByName('implementation'))
+        p.configurations.getByName('streamsRuntimeOnly').extendsFrom(p.configurations.getByName('runtimeOnly'))
+        def cp = s.runtimeClasspath + p.sourceSets.getByName('main').runtimeClasspath
+        p.tasks.register('streamsCheck', JavaExec) {
+            group = 'verification'
+            description = 'Playback against a made-up YouTube (tests/streams)'
+            classpath = cp
+            mainClass.set('app.tubeless.streams.StreamsCheckKt')
+            if (p.hasProperty('only')) args(p.property('only'))
+        }
+        // The packaged app carries a cut-down Java with only the modules named in desktop/build.gradle.kts. This makes
+        // that Java as packaging does, reads which modules it has, and starts the two methods with those and no others.
+        p.tasks.register('packagedMethodsCheck', JavaExec) {
+            group = 'verification'
+            description = 'SABR and TV playback start with the modules of the packaged app (tests/streams)'
+            dependsOn 'createRuntimeImage'
+            classpath = cp
+            mainClass.set('app.tubeless.streams.PackagedMethodsKt')
+            def tmp = p.layout.buildDirectory.dir('compose/tmp')
+            doFirst {
+                def release = p.fileTree(tmp).matching { include '**/runtime/release' }.files.max { it.lastModified() }
+                if (release == null) throw new GradleException('no packaged Java under ' + tmp.get())
+                def modules = (release.text =~ /MODULES="([^"]+)"/)[0][1].trim().split(/\s+/)
+                println "packaged Java: ${modules.size()} modules"
+                jvmArgs '--limit-modules', modules.join(',')
+            }
+        }
+    }
+}

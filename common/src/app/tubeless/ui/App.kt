@@ -455,7 +455,11 @@ private fun Shell(app: AppState) {
                   // surface shouldn't be see-through or moving while it starts)
                   val move = remember { app.lastMove }
                   val shown = remember { Animatable(if (cur is Screen.Watch || cur is Screen.Shorts) 1f else 0f) }
-                  LaunchedEffect(Unit) { shown.animateTo(1f, if (move == 0) tween(400, easing = Motion.out) else tween(Motion.MEDIUM, easing = Motion.emphasizedIn)) }
+                  LaunchedEffect(Unit) {
+                      // if the animation never ran the page would stay see-through: an empty screen, its title gone too (as #11 looks)
+                      kotlinx.coroutines.withTimeoutOrNull(1000) { shown.animateTo(1f, if (move == 0) tween(400, easing = Motion.out) else tween(Motion.MEDIUM, easing = Motion.emphasizedIn)) }
+                      shown.snapTo(1f)
+                  }
                   Box(Modifier.fillMaxSize().graphicsLayer {
                       val rest = 1f - shown.value
                       alpha = shown.value
@@ -615,7 +619,11 @@ private fun FullscreenWatch(app: AppState) {
         val panel = minOf(400.dp, maxWidth * 0.35f)
         CompositionLocalProvider(LocalSideComments provides canSide) {
             Row(Modifier.fillMaxSize()) {
-                VideoArea(app, Modifier.weight(1f).fillMaxHeight(), fullscreen = true)
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    VideoArea(app, Modifier.fillMaxSize(), fullscreen = true)
+                    // it stopped part way in full screen: why, over the last frame
+                    if (app.playback.error != null) Box(Modifier.fillMaxSize().background(Color(0xCC000000)), contentAlignment = Alignment.Center) { PlayError(app) }
+                }
                 if (canSide && app.fsComments) {
                     Surface(Modifier.width(panel).fillMaxHeight(), color = MaterialTheme.colorScheme.background) {
                         CommentsPanel(app, token!!) { app.fsComments = false }

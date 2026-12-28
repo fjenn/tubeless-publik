@@ -44,7 +44,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import platform.AVFoundation.errorLog
 import platform.AVFoundation.muted
+import platform.AVFoundation.playbackBufferEmpty
 import platform.AVFoundation.volume
 import kotlinx.coroutines.launch
 import platform.AVFAudio.AVAudioSession
@@ -201,6 +203,21 @@ class IosPlayer : VideoPlayer {
 
     private fun secs(t: CValue<CMTime>): Double = CMTimeGetSeconds(t).takeIf { it.isFinite() && it >= 0 } ?: 0.0
 
+    private var waitingSince = 0L
+
+    /**
+     * It stopped in the middle because the rest was refused. AVPlayer doesn't call that a failure: it plays what it
+     * has and pauses there (rate 0, the item still "ready", a 403 in its error log), and the picture just stood still.
+     * It may also wait on: ten seconds of that, with nothing left to play.
+     */
+    private fun stuck(item: AVPlayerItem, playing: Boolean, waiting: Boolean, ended: Boolean): Boolean {
+        if (playing || ended || startAt >= 0 || !item.playbackBufferEmpty || item.errorLog()?.events.isNullOrEmpty()) { waitingSince = 0; return false }
+        if (!waiting) return true
+        val now = app.tubeless.engine.Sys.nowMs()
+        if (waitingSince == 0L) waitingSince = now
+        return now - waitingSince >= 10_000
+    }
+
     private fun tick() {
         val item = av.currentItem ?: return
         if (startAt >= 0 && item.status == AVPlayerItemStatusReadyToPlay) {
@@ -220,7 +237,7 @@ class IosPlayer : VideoPlayer {
             av.seekToTime(CMTimeMake(0, 1000))
             av.playImmediatelyAtRate(opts.speed)
         }
-        val failed = item.status == AVPlayerItemStatusFailed
+        val failed = item.status == AVPlayerItemStatusFailed || stuck(item, playing, waiting, ended)
         // AVPlayerLayer keeps the last item's frame until the new one's first is ready for display: hidden till then
         // (or, should that never be said, once the picture has clearly moved)
         if (picture.held && item.status == AVPlayerItemStatusReadyToPlay && (picture.ready || (playing && pos * 1000 > startedFrom + 1500))) {
@@ -529,12 +546,12 @@ class IosPlayer : VideoPlayer {
 
     /**
      * Auto (QUALITY): the height that fills this screen turned sideways ([Quality.fit] on the native pixels: 1440p on
-     * a recent iPhone, which AVPlayer reaches with YouTube's VP9 variants), AVPlayer adapting below it; a height
-     * picked by hand as it is
+     * a recent iPhone, which AVPlayer reaches with YouTube's VP9 variants), AVPlayer adapting below it; a quality
+     * picked in Settings as [Quality.limit] says
      */
     @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
     private fun auto(cap: Int, s: Stream? = stream): Int {
-        if (cap != app.tubeless.engine.Quality.AUTO) return cap
+        if (cap != app.tubeless.engine.Quality.AUTO) return app.tubeless.engine.Quality.limit(s?.video.orEmpty(), cap)
         val (w, h) = platform.UIKit.UIScreen.mainScreen.nativeBounds.useContents { size.width.toInt() to size.height.toInt() }
         val sizes = s?.video.orEmpty().map { it.width to it.height }.distinct()
         return app.tubeless.engine.Quality.fit(w, h, sizes).takeIf { it > 0 } ?: 0

@@ -96,7 +96,9 @@ private object TvWatchState { var pausedByLeaving = false }
 fun TvWatch(app: AppState) {
     val pb = app.playback
     val player = app.player
-    val st by player.state.collectAsState()
+    val real by player.state.collectAsState()
+    // fresh links on their way after the player failed: loading, not stopped
+    val st = if (pb.refreshing) real.copy(buffering = true, error = null) else real
     val v = pb.video
     val lib by app.store.lib.state.collectAsState()
 

@@ -98,7 +98,7 @@ object YouTube {
         if (Sabr.only && Sabr.available) return sabr(id)
         if (!ServerVideo.on) return liveOr(id, device(id))
         return try {
-            liveOr(id, if (Playable.hlsOnly) ServerVideo.streamHls(id) else ServerVideo.stream(id))
+            liveOr(id, checked(if (Playable.hlsOnly) ServerVideo.streamHls(id) else ServerVideo.stream(id)))
         } catch (e: YtError) {
             // the server is down or YouTube refused it: this device may still get through,
             // and when it can't either, the server's reason is the one worth showing
@@ -146,11 +146,14 @@ object YouTube {
         var first: YtError? = null
         for (attempt in 0..1) {
             var walled = true
+            var visitor = InnerTube.visitor()
             for (c in Clients.PLAYERS) {
                 try {
-                    return player(id, c)
+                    return if (c == Clients.PLAYERS.first()) uncut(id, c) else checked(player(id, c))
                 } catch (e: YtError) {
                     tried(c.name, e)
+                    // the first client may have been given new ones already
+                    if (c == Clients.PLAYERS.first()) visitor = InnerTube.visitor()
                     if (first == null || first.kind == YtError.Kind.LOGIN) first = e
                     if (e.offline) throw e
                     if (e.kind != YtError.Kind.LOGIN) walled = false
@@ -161,21 +164,62 @@ object YouTube {
             // the SABR host starts only once YouTube Kids refused too (S2): a video the usual clients or Kids play
             // never starts it (on a computer it is an in-process JS engine now, up in well under a second)
             if (attempt == 0 && first?.kind != YtError.Kind.AGE) {
-                try { return player(id, Clients.KIDS) } catch (e: YtError) { tried("KIDS", e); if (e.offline) throw e }
+                try { return checked(player(id, Clients.KIDS)) } catch (e: YtError) { tried("KIDS", e); if (e.offline) throw e }
             }
             // then SABR, YouTube's web player way with its own web token, before the TV client (whose links wait behind an ad)
             if (attempt == 0 && first?.kind != YtError.Kind.AGE && Sabr.available) {
                 try { return sabr(id) } catch (e: YtError) { tried("SABR", e); if (e.offline) throw e } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             }
             if (attempt == 0 && first?.kind != YtError.Kind.AGE && Cipher.available) {
-                try { return tv(id) } catch (e: YtError) { tried("TV", e); if (e.offline) throw e } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                try { return checked(tv(id)) } catch (e: YtError) { tried("TV", e); if (e.offline) throw e } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             }
             // every client asked to sign in: the wall is on this visitor identity, so try a new one
-            if (!walled || attempt == 1 || !InnerTube.reroll()) break
+            if (!walled || attempt == 1 || !InnerTube.reroll(visitor)) break
             first = null
         }
         throw first ?: YtError("This video can't be played")
     }
+
+    /** [c]'s links for the whole video: a cut answer goes with the visitor identity, so [c] is asked again as a new visitor */
+    private suspend fun uncut(id: String, c: Client): Stream {
+        while (true) {
+            val visitor = InnerTube.visitor()
+            val s = player(id, c)
+            if (whole(s)) return s
+            if (InnerTube.reroll(visitor)) continue
+            // Apple's player plays YouTube's own HLS list, not these links: that one may still be whole
+            if (Playable.hlsOnly && s.hls != null && listWhole(s.hls)) return s
+            throw cut()
+        }
+    }
+
+    /** whether the HLS list [url] goes to the end: the last piece of its first quality isn't refused */
+    private suspend fun listWhole(url: String): Boolean = try {
+        val quality = Net.get(url).lineSequence().firstOrNull { it.startsWith("http") }
+        val last = quality?.let { q -> Net.get(q).lineSequence().lastOrNull { it.startsWith("http") } }
+        last != null && Net.bytes(last, mapOf("Range" to "bytes=0-0")).first in 200..299
+    } catch (e: okio.IOException) { false }
+
+    /**
+     * To some visitors YouTube hands links that answer 403 past about the first minute. A player that asks for more
+     * than that at once gets no sound, or nothing at all: so the sound's last byte is asked for first. When YouTube
+     * leaves the size out it is the byte halfway, by length and bitrate (past the end even a cut link answers 416).
+     */
+    private suspend fun whole(s: Stream): Boolean {
+        val a = s.audio.firstOrNull { it.contentLength > 0 } ?: s.audio.firstOrNull() ?: return true
+        val at = when {
+            a.contentLength > 0 -> a.contentLength - 1
+            // a live stream, or one that just ended, comes in pieces: a byte of the whole is no question for it
+            s.live || s.lengthSec == 0 || "source=yt_live_broadcast" in a.url -> return true
+            else -> a.bitrate / 8L * s.lengthSec / 2
+        }
+        return try { Net.bytes(a.url, mapOf("Range" to "bytes=$at-$at")).first != 403 } catch (e: okio.IOException) { true }
+    }
+
+    private fun cut() = YtError("YouTube gives only the start of this video", YtError.Kind.LOGIN)
+
+    /** [s] when its links are [whole]. Not for SABR: its links are this device's own, there is no YouTube link to ask */
+    private suspend fun checked(s: Stream): Stream = if (whole(s)) s else throw cut()
 
     /** the TV client's answer, its locked links opened by [Cipher] */
     private suspend fun tv(id: String): Stream {
@@ -223,8 +267,12 @@ object YouTube {
     suspend fun playerWith(id: String, c: Client): Stream = player(id, c)
 
     private suspend fun player(id: String, c: Client): Stream {
-        val d = InnerTube.call("player", mapOf("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true), c)
-        return parse(id, d, c) { null }
+        suspend fun ask() = parse(id, InnerTube.call("player", mapOf("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true), c), c) { null }
+        val road = Road.family
+        return try { ask() } catch (e: YtError) {
+            // a bot check is for this address: the device's other one may be fine (Road)
+            if (e.kind == YtError.Kind.LOGIN && Road.leave(road)) ask() else throw e
+        }
     }
 
     /** a player answer as a Stream; [unlocked] gives a format's URL by its index when it came locked */

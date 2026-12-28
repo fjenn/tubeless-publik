@@ -368,7 +368,7 @@ fun LibraryScreen(app: AppState) {
     // signed in: the account's own History row and its Watch later / Liked videos (count, picture), as YouTube's You page
     var accountHist by remember(app.account) { mutableStateOf<List<Video>?>(null) }
     if (app.feedSource.signedIn) LaunchedEffect(app.account) {
-        accountLists = runCatching { YouTubeAccount.playlists() }.getOrNull().orEmpty()
+        runCatching { YouTubeAccount.playlists() }.getOrNull()?.let { accountLists = it }      // failed: what was there stays
         accountHist = runCatching { YouTubeAccount.history()?.takeIf { !it.loggedOut }?.everything?.filter { !it.short } }.getOrNull()
     }
     val system = if (app.feedSource.signedIn) YouTubeAccount.systemLists.takeIf { accountLists.isNotEmpty() || it.isNotEmpty() } else null

@@ -77,7 +77,8 @@ compose.desktop {
             copyright = "GPL-3.0 (based on TubeHaus, see ACKNOWLEDGEMENTS.md)"
             // libmpv-2.dll goes in resources/windows (not in git: see README)
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
-            modules("java.net.http", "jdk.unsupported", "jdk.httpserver")
+            // java.management: Javet (JsHost) doesn't start without it, and with it go SABR and the TV client
+            modules("java.net.http", "jdk.unsupported", "jdk.httpserver", "java.management")
             windows {
                 menuGroup = "Tubeless"
                 shortcut = true

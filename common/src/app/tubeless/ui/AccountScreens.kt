@@ -154,6 +154,31 @@ fun Avatar(url: String?, name: String, size: Dp) {
     }
 }
 
+/** "Trouble signing in?" was pressed: the sign-in page is closed (it lies over the app) and this shows instead */
+private var signInHelp by androidx.compose.runtime.mutableStateOf(false)
+
+private fun askSignInHelp() { cancelSignIn(); signInHelp = true }
+
+/** the ways on for an account the sign-in page can't take: another method on Google's page, or the browser's session */
+@Composable
+private fun SignInHelp(app: AppState) {
+    fun close() { signInHelp = false }
+    AlertDialog(
+        onDismissRequest = ::close,
+        title = { Text(tr("Trouble signing in?")) },
+        text = {
+            Column {
+                val c = MaterialTheme.colorScheme.onSurfaceVariant
+                Text(tr("A passkey or security key may not work in this window. On Google's page, choose \"Try another way\" and use your password, a code or the prompt on your phone."), fontSize = 14.sp, color = c)
+                Spacer(Modifier.height(12.dp))
+                Text(tr("Or sign in to YouTube in your browser, export its cookies there as a cookies.txt file, and pick that file here."), fontSize = 14.sp, color = c)
+            }
+        },
+        confirmButton = { TextButton(onClick = { close(); signIn(app, app.scope) }) { Text(tr("Try again")) } },
+        dismissButton = { TextButton(onClick = { close(); importCookies(app, app.scope) }) { Text(tr("Import cookies")) } },
+    )
+}
+
 /** while Google's sign-in window is open: says where to look, and Cancel closes that window */
 @Composable
 private fun SigningInDialog() {
@@ -169,7 +194,7 @@ private fun SigningInDialog() {
                     fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        confirmButton = {},
+        confirmButton = { TextButton(onClick = { askSignInHelp() }) { Text(tr("Trouble signing in?")) } },
         dismissButton = { TextButton(onClick = { cancelSignIn() }) { Text(tr("Cancel")) } },
     )
 }
@@ -194,7 +219,8 @@ fun InAppSignIn(app: AppState) {
         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { cancelSignIn() }) { Icon(Sym.ArrowBack.outline, tr("Back")) }
-            Text(tr("Sign in to YouTube"), fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
+            Text(tr("Sign in to YouTube"), fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp).weight(1f))
+            TextButton(onClick = { askSignInHelp() }) { Text(tr("Trouble signing in?")) }
         }
         HorizontalDivider()
         Box(
@@ -230,6 +256,7 @@ fun AccountButton(app: AppState) {
     val inApp by Accounts.signInScreen.collectAsState()
     // the separate sign-in window (Windows, Linux): say where to look; the in-app page needs no dialog
     if (busy && !cancelled && inApp == null && signInJob?.isActive == true && Accounts.launcher !is InAppLauncherMarker) SigningInDialog()
+    if (signInHelp && !(busy && !cancelled)) SignInHelp(app)
     Box(Modifier.padding(horizontal = 6.dp)) {
         when {
             busy -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)

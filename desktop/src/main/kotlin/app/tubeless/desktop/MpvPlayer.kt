@@ -84,6 +84,8 @@ class MpvPlayer : VideoPlayer {
     /** polls in a row that found the same sound problem (it must last a second before it's shown) */
     private var soundBad = 0
 
+    init { LocalProxy.onRefused = ::refused }
+
     val available get() = lib != null
 
     // ------------------------------------------------------------------ the picture
@@ -373,7 +375,10 @@ class MpvPlayer : VideoPlayer {
                 LibMpv.EVENT_END_FILE -> {
                     val data = e.getPointer(16)
                     val reason = data?.getInt(0) ?: -1
-                    if (reason == LibMpv.END_FILE_REASON_EOF && st.value.videoId != null) st.update { it.copy(ended = true, playing = false) }
+                    if (reason == LibMpv.END_FILE_REASON_EOF && st.value.videoId != null) {
+                        if (endedEarly(st.value)) st.update { it.copy(error = "Playback failed", buffering = false, playing = false) }
+                        else st.update { it.copy(ended = true, playing = false) }
+                    }
                     if (reason == LibMpv.END_FILE_REASON_ERROR) st.update { it.copy(error = "Playback failed", buffering = false) }
                 }
                 LibMpv.EVENT_START_FILE -> started.incrementAndGet()
@@ -388,6 +393,29 @@ class MpvPlayer : VideoPlayer {
                 }
             }
         }
+    }
+
+    /** where the video last ended before its end (its id and ms) */
+    private var earlyEnd: Pair<String, Long>? = null
+
+    /**
+     * mpv takes a connection that broke for the end of the file, and the next video started. Well before the video's
+     * end it is a failure, once: a file that really is shorter than it says ends there again.
+     */
+    private fun endedEarly(s: PlayerState): Boolean {
+        val id = s.videoId ?: return false
+        if (stream?.live == true || s.durationMs <= 0 || s.error != null || s.positionMs > s.durationMs - 10_000) return false
+        val again = earlyEnd?.let { it.first == id && kotlin.math.abs(it.second - s.positionMs) < 10_000 } == true
+        earlyEnd = id to s.positionMs
+        return !again
+    }
+
+    /** YouTube refused the link of the picture or sound playing now: stopped here, and Playback asks for fresh links */
+    private fun refused(url: String) {
+        if (url != openedVideo?.url && url != openedAudio?.url || st.value.error != null) return
+        System.err.println("mpv: YouTube refused a link at ${st.value.positionMs / 1000}s")
+        st.update { it.copy(error = "Playback failed", buffering = false) }
+        set("pause", "yes")
     }
 
     private fun num(l: LibMpv, p: Pointer, name: String): Double? {
@@ -576,12 +604,12 @@ class MpvPlayer : VideoPlayer {
         audioRetried = false
         soundBad = 0
         if (s.live || s.video.isEmpty()) {
-            url = s.hls ?: return
+            url = LocalProxy.live(s.hls ?: return)
         } else if (opts.audioOnly && s.audio.isNotEmpty()) {
             // music: the sound alone (the app shows the cover)
             url = source((pickAudio(s) ?: return).url)
         } else {
-            val cap = if (pinned > 0) pinned else opts.maxHeight
+            val cap = if (pinned > 0) pinned else Quality.limit(s.video, opts.maxHeight)
             val v = pickVideo(s, cap) ?: return
             openedVideo = v
             // through the local proxy, which fetches in 10 MB pieces (YouTube crawls on one long request);

@@ -124,6 +124,11 @@ object Sabr {
 
     private const val SABR = "sabr:"
 
+    /** YouTube's HLS list [url] by way of this server, its lists and pieces too, when it has to be fetched over IPv4 (Road) */
+    fun relay(url: String): String = if (Road.of(url) == 4 && url.startsWith("https://")) "http://127.0.0.1:${port()}$RELAY" + url.removePrefix("https://") else url
+
+    private const val RELAY = "/relay/"
+
     /**
      * [s] with an HLS list made here from its formats, when it has none (the token-free clients, YouTube Kids,
      * the TV client, SABR); else [s]. A format addressed by [url] is read from SABR pieces, the rest from YouTube.
@@ -428,6 +433,7 @@ object Sabr {
                     path.startsWith("/m?") -> mediaList(q)
                     path.startsWith("/f?") -> bytes(q, headers["range"], parts[0] == "HEAD")
                     path.startsWith("/api/timedtext?") -> caption(q)
+                    path.startsWith(RELAY) -> relayed("https://" + path.removePrefix(RELAY), headers["range"])
                     else -> reply(404, "text/plain", "not found".encodeToByteArray())
                 }
                 if (!ok || headers["connection"].equals("close", true)) return
@@ -435,8 +441,18 @@ object Sabr {
         }
 
         private fun reply(code: Int, type: String, body: ByteArray, extra: String = ""): Boolean {
-            val reason = when (code) { 200 -> "OK"; 206 -> "Partial Content"; 404 -> "Not Found"; 416 -> "Range Not Satisfiable"; else -> "Bad Gateway" }
+            val reason = when (code) { 200 -> "OK"; 206 -> "Partial Content"; 403 -> "Forbidden"; 404 -> "Not Found"; 416 -> "Range Not Satisfiable"; else -> "Bad Gateway" }
             return write("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n$extra\r\n".encodeToByteArray()) && write(body)
+        }
+
+        private fun relayed(url: String, range: String?): Boolean {
+            if (Road.of(url) != 4) return reply(404, "text/plain", ByteArray(0))
+            val (code, data) = runCatching { runBlocking { Net.bytes(url, if (range != null) mapOf("Range" to range) else emptyMap()) } }.getOrNull()
+                ?: return reply(502, "text/plain", ByteArray(0))
+            if (code !in 200..299) return reply(if (code == 404) 404 else 403, "text/plain", ByteArray(0))
+            val list = data.size > 7 && data.decodeToString(0, 7) == "#EXTM3U"
+            if (!list) return reply(code, if (".ts" in url) "video/mp2t" else "video/mp4", data)
+            return reply(200, "application/vnd.apple.mpegurl", Regex("https://[^\"\\s]+").replace(data.decodeToString()) { relay(it.value) }.encodeToByteArray())
         }
 
         private fun servedOf(q: Map<String, String>) = locked { served[q["k"] ?: ""] }

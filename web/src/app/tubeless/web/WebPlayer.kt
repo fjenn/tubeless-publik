@@ -66,6 +66,7 @@ class WebPlayer : VideoPlayer {
     }
 
     private var lastNow = 0.0
+    private var loading = false
 
     init {
         jsOnTime { pos, dur, playing, buffering, ended, height ->
@@ -74,6 +75,8 @@ class WebPlayer : VideoPlayer {
             val t = jsDate()
             if (t - lastNow > 500) { lastNow = t; readNow() }
         }
+        // it stopped while playing (a load that fails says so itself, see load)
+        jsOnError { e -> if (current != null && !loading) s.update { it.copy(error = e, buffering = false) } }
     }
 
     private fun readNow() {
@@ -102,14 +105,16 @@ class WebPlayer : VideoPlayer {
 
     override fun load(st: Stream, o: PlayOptions) {
         current = st
+        loading = true
         s.value = PlayerState(videoId = st.id, buffering = true, speed = o.speed, volume = s.value.volume, muted = s.value.muted)
         val hls = st.hls != null && (st.live || st.video.none { it.indexRange != null })
         // a codec picked in Settings or the menu goes first; else the one Auto finds best at the screen's height
-        val (auto, fit) = plan(st, o.maxHeight)
+        val limit = Quality.limit(st.video, o.maxHeight)
+        val (auto, fit) = plan(st, limit)
         val order = o.codec.takeIf { it in codecs }?.let { c -> listOf(c) + codecs.filter { it != c } } ?: auto
         val cap = if (fit == Quality.AUTO) 0 else fit
         // every height goes in (the menu can pick any); Auto's cap is the player's limit, not the manifest's
-        val manifest = if (hls) st.hls!! else Dash.manifest(st, order, if (o.maxHeight != Quality.AUTO) o.maxHeight else Int.MAX_VALUE)
+        val manifest = if (hls) st.hls!! else Dash.manifest(st, order, limit)
         jsLog("load ${st.id} via ${st.client}: ${if (hls) "HLS" else "DASH ${order.firstOrNull { c -> st.video.any { it.codecFamily == c } }} up to ${cap}p (hardware ${hardware()})"}")
         // the website's player (site/instant.js) plays the formats itself: it wants the video, the HLS link and the mode
         jsHint(st.id, st.hls ?: "", st.client, o.audioOnly)
@@ -117,6 +122,7 @@ class WebPlayer : VideoPlayer {
         scope.launch {
             val err = jsLoad(manifest, hls, o.startMs / 1000.0, o.autoplay, cap).await<JsString>().toString()
             if (current !== st) return@launch
+            loading = false
             if (err.isNotEmpty()) { s.update { it.copy(error = err, buffering = false) }; return@launch }
             setSpeed(o.speed)
             setLoop(o.loop)
@@ -197,6 +203,7 @@ private fun jsHint(id: String, hls: String, client: String, audioOnly: Boolean):
     js("{ if (tubeless.player.hint) tubeless.player.hint(id, hls, client, audioOnly) }")
 private fun jsSupports(t: String): Boolean = js("tubeless.player.supports(t)")
 private fun jsOnTime(f: (Double, Double, Boolean, Boolean, Boolean, Int) -> Unit): Unit = js("tubeless.player.onTime(f)")
+private fun jsOnError(f: (String) -> Unit): Unit = js("{ if (tubeless.player.onError) tubeless.player.onError(f) }")
 private fun jsLoad(m: String, hls: Boolean, start: Double, autoplay: Boolean, maxHeight: Int): Promise<JsString> =
     js("tubeless.player.load(m, hls, start, autoplay, maxHeight)")
 private fun jsTracks(): String = js("tubeless.player.tracks()")

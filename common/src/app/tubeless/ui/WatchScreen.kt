@@ -309,12 +309,7 @@ private fun PlayerBox(
     ) {
         val v = pb.video
         when {
-            pb.error != null -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(pb.error!!, color = Color.White, textAlign = TextAlign.Center)
-                if (pb.errorAge) Button(onClick = { app.platform.openExternal("https://www.youtube.com/watch?v=" + (v?.id ?: "")) },
-                    modifier = Modifier.padding(top = 12.dp)) { Text(tr("Open on YouTube")) }
-                else Button(onClick = { pb.retry() }, modifier = Modifier.padding(top = 12.dp)) { Text(tr("Try again")) }
-            }
+            pb.error != null -> PlayError(app, Modifier.align(Alignment.Center))
             pb.loading || st.videoId != v?.id -> {
                 if (v != null && !app.store.settings.value.hideThumbs) Img(v.thumbHigh, Modifier.fillMaxSize())
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
@@ -331,11 +326,24 @@ private fun PlayerBox(
     if (sheet == null) PlayerNotes(app)
 }
 
+/** why the video won't play (or stopped), in the player's place, and trying again */
+@Composable
+fun PlayError(app: AppState, modifier: Modifier = Modifier) {
+    val pb = app.playback
+    val text = pb.error ?: return
+    Column(modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text, color = Color.White, textAlign = TextAlign.Center)
+        if (pb.errorAge) Button(onClick = { app.platform.openExternal("https://www.youtube.com/watch?v=" + (pb.video?.id ?: "")) },
+            modifier = Modifier.padding(top = 12.dp)) { Text(tr("Open on YouTube")) }
+        else Button(onClick = { pb.retry() }, modifier = Modifier.padding(top = 12.dp)) { Text(tr("Try again")) }
+    }
+}
+
 /** what the player has to say under the video: an error, or no sound */
 @Composable
 private fun PlayerNotes(app: AppState) {
     val st by app.player.state.collectAsState()
-    st.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
+    if (!app.playback.refreshing && app.playback.error == null) st.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
     // no sound (no speaker, a device that won't open, muted in the mixer): a calm note at the bottom of the
     // window, once per kind of problem, not red text by the video
     val issue = st.soundIssue

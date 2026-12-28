@@ -2,11 +2,17 @@ package app.tubeless.engine
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import java.net.DatagramSocket
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.util.concurrent.TimeUnit
 
 
@@ -51,12 +57,45 @@ object Net {
             val text = r.body?.string() ?: ""
             r.newBuilder().body(Vtt.clean(text).toResponseBody("text/vtt".toMediaType())).build()
         }
+        // the address YouTube saw (Road); a proxy has its own
+        .addNetworkInterceptor { chain ->
+            if (chain.request().url.encodedPath.startsWith("/youtubei/")) chain.connection()?.route()?.let { r ->
+                seen = if (r.proxy.type() != java.net.Proxy.Type.DIRECT) 0 else if (r.socketAddress.address is Inet6Address) 6 else 4
+            }
+            chain.proceed(chain.request())
+        }
         .build()
+
+    /** the family YouTube was last asked over; 0: not known, or through a proxy */
+    @Volatile private var seen = 0
+
+    /** the family to ask YouTube over instead of [now] (Road.family); 0 when there is no other */
+    suspend fun otherFamily(now: Int): Int = withContext(Dispatchers.IO) {
+        val other = when (seen) { 4 -> 6; 6 -> 4; else -> return@withContext 0 }
+        val there = runCatching { Dns.SYSTEM.lookup("www.youtube.com") }.getOrNull().orEmpty().filter { (it is Inet6Address) == (other == 6) }
+        // is there a way out? (connecting UDP sends nothing, it only looks up the route)
+        val route = there.firstOrNull()?.let { a -> runCatching { DatagramSocket().use { it.connect(InetSocketAddress(a, 443)); !it.localAddress.isAnyLocalAddress } }.getOrDefault(false) }
+        if (route == true) other else 0
+    }
+
+    /** connects over one family; the other stays behind it, for a network where the first leads nowhere */
+    private class First(val v6: Boolean) : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val (mine, rest) = Dns.SYSTEM.lookup(hostname).partition { (it is Inet6Address) == v6 }
+            return mine.take(2) + rest
+        }
+    }
+    private fun first(v6: Boolean) = client.newBuilder().dns(First(v6)).connectTimeout(5, TimeUnit.SECONDS).build()
+    private val over4 by lazy { first(false) }
+    private val over6 by lazy { first(true) }
+
+    /** every request to YouTube and its video servers goes out through this: over the address [Road] says */
+    val calls = Call.Factory { r -> when (Road.of(r.url.toString())) { 4 -> over4; 6 -> over6; else -> client }.newCall(r) }
 
     /** a subtitle track, cleaned, as a file the desktop player can open; null when it can't be fetched */
     fun captionFile(url: String): String? = runCatching {
         if (url.startsWith("file:")) return java.io.File(java.net.URI(url)).takeIf { it.isFile }?.absolutePath
-        client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+        calls.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) return null
             val f = java.io.File.createTempFile("tubeless-subs", ".vtt")
             f.deleteOnExit()
@@ -72,7 +111,7 @@ object Net {
         if (url.startsWith("file:")) return@withContext java.io.File(java.net.URI(url)).readText()
         val b = Request.Builder().url(url)
         headers.forEach { (k, v) -> b.header(k, v) }
-        client.newCall(b.build()).execute().use { r ->
+        calls.newCall(b.build()).execute().use { r ->
             val body = r.body?.string() ?: ""
             if (!r.isSuccessful) throw HttpError(r.code, "HTTP ${r.code}")
             body
@@ -83,13 +122,13 @@ object Net {
     suspend fun bytes(url: String, headers: Map<String, String>): Pair<Int, ByteArray> = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(url)
         headers.forEach { (k, v) -> b.header(k, v) }
-        client.newCall(b.build()).execute().use { r -> r.code to (r.body?.bytes() ?: ByteArray(0)) }
+        calls.newCall(b.build()).execute().use { r -> r.code to (r.body?.bytes() ?: ByteArray(0)) }
     }
 
     suspend fun post(url: String, body: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(url).post(body.toRequestBody(JSON))
         headers.forEach { (k, v) -> b.header(k, v) }
-        client.newCall(b.build()).execute().use { r ->
+        calls.newCall(b.build()).execute().use { r ->
             val text = r.body?.string() ?: ""
             if (!r.isSuccessful) throw HttpError(r.code, "HTTP ${r.code}")
             text

@@ -166,7 +166,7 @@
     const v = document.getElementById("tubeless-video");
     shaka.polyfill.installAll();
     const sp = new shaka.Player();
-    let onState = () => {}, captionUrl = null, wantHeight = 0, autoCap = Infinity;
+    let onState = () => {}, onFail = () => {}, captionUrl = null, wantHeight = 0, autoCap = Infinity;
     sp.attach(v);
     // QUALITY: ABR starts from the speed this browser measured last time (Shaka's default guess is 1 Mbit/s, i.e. 480p
     // for the first seconds), and never limits itself to the element's size: Kotlin's maxHeight is the screen's fit
@@ -193,7 +193,11 @@
       const t = sp.getVariantTracks().find((x) => x.active);
       if (!wantHeight && t && t.height && v.videoHeight && t.height > v.videoHeight * 1.2) sp.selectVariantTrack(t, true, 3);
     });
-    sp.addEventListener("error", (e) => console.log("[tubeless] shaka", e.detail && e.detail.code, e.detail && e.detail.data && String(e.detail.data[0]).slice(0, 200)));
+    // a critical one (severity 2) while playing (YouTube refused a piece): Shaka fetches nothing more, so the app asks for fresh links
+    sp.addEventListener("error", (e) => {
+      console.log("[tubeless] shaka", e.detail && e.detail.code, e.detail && e.detail.data && String(e.detail.data[0]).slice(0, 200));
+      if (e.detail && e.detail.severity === 2) onFail("Shaka " + e.detail.code);
+    });
     let lastUrl = null;
 
     // stable volume and voice boost: Web Audio on the video's own sound (MSE bytes are this page's, so they can be
@@ -275,6 +279,7 @@
           bw: Math.round((sp.getStats().estimatedBandwidth || 0) / 1000) });
       },
       onTime(f) { onState = f; },
+      onError(f) { onFail = f; },
       async load(manifest, isHls, start, autoplay, maxHeight) {
         if (lastUrl) URL.revokeObjectURL(lastUrl);
         const url = isHls ? manifest : (lastUrl = URL.createObjectURL(new Blob([manifest], { type: "application/dash+xml" })));

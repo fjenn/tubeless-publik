@@ -60,6 +60,8 @@ import platform.UIKit.UIViewController
 import platform.UIKit.UIWindow
 import platform.UIKit.navigationItem
 import platform.WebKit.WKWebView
+import platform.WebKit.WKUserScript
+import platform.WebKit.WKUserScriptInjectionTime
 import platform.WebKit.WKWebViewConfiguration
 import platform.WebKit.WKWebsiteDataStore
 import platform.WebKit.WKContentMode
@@ -86,6 +88,28 @@ private fun safariTail(): String {
     return "Version/${v.getOrElse(0) { "26" }}.${v.getOrElse(1) { "0" }} Mobile/15E148 Safari/604.1"
 }
 
+/**
+ * As on the Mac (tools/signin-helper/src/no_passkeys.js, the same script): the web view tells Google it has passkeys but
+ * refuses every request of an app that isn't a browser, and there was no way on. Without them Google asks for the
+ * password, a code or the phone.
+ */
+private const val NO_PASSKEYS = """
+(function () {
+  try {
+    delete window.PublicKeyCredential;
+    var c = navigator.credentials;
+    if (!c) return;
+    ["get", "create"].forEach(function (k) {
+      var f = c[k];
+      if (typeof f !== "function") return;
+      Object.defineProperty(c, k, { configurable: true, value: function (o) {
+        return o && o.publicKey ? Promise.reject(new DOMException("Not supported", "NotSupportedError")) : f.apply(c, arguments);
+      } });
+    });
+  } catch (e) {}
+})();
+"""
+
 class IosSignIn : SignInLauncher {
     private fun store(profile: String): WKWebsiteDataStore {
         val major = UIDevice.currentDevice.systemVersion.substringBefore('.').toIntOrNull() ?: 0
@@ -100,6 +124,7 @@ class IosSignIn : SignInLauncher {
         cfg.websiteDataStore = store(profile)
         cfg.defaultWebpagePreferences.preferredContentMode = WKContentMode.WKContentModeMobile
         cfg.applicationNameForUserAgent = safariTail()
+        cfg.userContentController.addUserScript(WKUserScript(NO_PASSKEYS, WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart, true))
         val w = WKWebView(frame = CGRectMake(0.0, 0.0, 390.0, 844.0), configuration = cfg)
         if (!visible) {
             // in the window (WebKit throttles a page that is nowhere), but not to be seen

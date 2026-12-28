@@ -285,7 +285,9 @@ private fun actual(p: Float) = p.coerceIn(0f, 1f).toDouble().pow(2.2).toFloat().
 private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) {
     val touch = app.platform.touch
     val player = app.player
-    val st by player.state.collectAsState()
+    val real by player.state.collectAsState()
+    // fresh links on their way after the player failed: loading, not stopped
+    val st = if (app.playback.refreshing) real.copy(buffering = true, error = null) else real
     var shown by remember { mutableStateOf(true) }
     var poke by remember { mutableIntStateOf(0) }          // any touch or mouse move restarts the hide timer
     var dragging by remember { mutableStateOf<Float?>(null) }
@@ -296,6 +298,8 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
     // held down: playing at twice the speed until let go (the speed it had before)
     var fast by remember { mutableStateOf<Float?>(null) }
     var settings by remember { mutableStateOf(false) }
+    // the list of chapters: kept here, as the buttons that open it go away with the controls (and took it along)
+    var chapters by remember { mutableStateOf(false) }
     // a sideways swipe over the picture: where it will land and how far that is from where it started
     var scrub by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     // a click on the picture (mouse): the new state's icon swells in the middle and fades, as YouTube's
@@ -314,8 +318,8 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val settingsNow by rememberUpdatedState(settings)
 
-    LaunchedEffect(shown, poke, st.playing, dragging, settings) {
-        if (shown && st.playing && dragging == null && !settings) {
+    LaunchedEffect(shown, poke, st.playing, dragging, settings, chapters) {
+        if (shown && st.playing && dragging == null && !settings && !chapters) {
             delay(if (touch) 3000 else 2500)
             shown = false
         }
@@ -666,9 +670,10 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Color.White, strokeWidth = 3.dp)
         }
         AnimatedVisibility(shown || st.ended || !st.playing && !touch, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-            if (touch) TouchOverlay(app, st, fullscreen, dragging, { dragging = it; poke++ }, { dragging = null }, ::seekBy, { poke++ }, { settings = true })
-            else MouseOverlay(app, st, fullscreen, dragging, { dragging = it; poke++ }, { dragging = null }, settings, { settings = it; poke++ }, playFocus.takeIf { tv }) { inBar = it }
+            if (touch) TouchOverlay(app, st, fullscreen, dragging, { dragging = it; poke++ }, { dragging = null }, ::seekBy, { poke++ }, { settings = true }, { chapters = true })
+            else MouseOverlay(app, st, fullscreen, dragging, { dragging = it; poke++ }, { dragging = null }, settings, { settings = it; poke++ }, { chapters = true }, playFocus.takeIf { tv }) { inBar = it }
         }
+        if (chapters) ChaptersSheet(app) { chapters = false }
         SponsorPill(app, lifted = shown || st.ended || !st.playing)
         DubPill(app, st, shown = shown || !st.playing)
         JumpAheadPill(app, lifted = shown || st.ended || !st.playing)
@@ -709,7 +714,7 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
 @Composable
 private fun TouchOverlay(
     app: AppState, st: PlayerState, fullscreen: Boolean, dragging: Float?,
-    onDrag: (Float) -> Unit, onDragEnd: () -> Unit, seekBy: (Int) -> Unit, poke: () -> Unit, openSettings: () -> Unit,
+    onDrag: (Float) -> Unit, onDragEnd: () -> Unit, seekBy: (Int) -> Unit, poke: () -> Unit, openSettings: () -> Unit, openChapters: () -> Unit,
 ) {
     val player = app.player
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -762,7 +767,7 @@ private fun TouchOverlay(
                 .let { if (fullscreen) it.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp) else it },
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TimePills(app, st, dragging, remaining) { remaining = !remaining; poke() }
+                TimePills(app, st, dragging, remaining, openChapters) { remaining = !remaining; poke() }
                 Spacer(Modifier.weight(1f))
                 if (st.speed != 1f) Text(speedText(st.speed), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(end = 6.dp).height(28.dp).clip(CircleShape).background(PILL).clickable(onClick = openSettings).wrapContentHeight().padding(horizontal = 12.dp))
@@ -874,9 +879,8 @@ private fun PlayButton(st: PlayerState, onClick: () -> Unit) {
 
 /** the time in a pill (a tap: what is left instead), and the chapter playing in another, which opens the list */
 @Composable
-private fun TimePills(app: AppState, st: PlayerState, dragging: Float?, remaining: Boolean, onTime: () -> Unit) {
+private fun TimePills(app: AppState, st: PlayerState, dragging: Float?, remaining: Boolean, openChapters: () -> Unit, onTime: () -> Unit) {
     val pos = dragging?.let { (it * st.durationMs).toLong() } ?: st.positionMs
-    var list by remember { mutableStateOf(false) }
     val chapter = app.playback.chapters.lastOrNull { it.startMs <= pos }
     val live = app.playback.video?.live == true
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -891,14 +895,13 @@ private fun TimePills(app: AppState, st: PlayerState, dragging: Float?, remainin
             }
         }
         if (chapter != null && chapter.title.isNotEmpty()) Row(
-            Modifier.height(28.dp).clip(CircleShape).background(PILL).clickable { list = true }.padding(start = 12.dp, end = 8.dp),
+            Modifier.height(28.dp).clip(CircleShape).background(PILL).clickable(onClick = openChapters).padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(chapter.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
             Icon(Sym.ChevronRight.outline, null, tint = Color(0xB3FFFFFF), modifier = Modifier.size(16.dp))
         }
     }
-    if (list) ChaptersSheet(app) { list = false }
 }
 
 @Composable
@@ -914,7 +917,7 @@ private fun CenterButton(icon: ImageVector, label: String, size: Int, enabled: B
 @Composable
 private fun MouseOverlay(
     app: AppState, st: PlayerState, fullscreen: Boolean, dragging: Float?,
-    onDrag: (Float) -> Unit, onDragEnd: () -> Unit, settings: Boolean, setSettings: (Boolean) -> Unit,
+    onDrag: (Float) -> Unit, onDragEnd: () -> Unit, settings: Boolean, setSettings: (Boolean) -> Unit, openChapters: () -> Unit,
     playFocus: FocusRequester? = null,
     onBarFocus: (Boolean) -> Unit = {},
 ) {
@@ -960,7 +963,7 @@ private fun MouseOverlay(
                 if (app.playback.next != null) Bar(Sym.SkipNext.fill, tr("Next")) { app.playback.skipNext() }
                 if (player.hasVolume) Volume(app, st)
                 Spacer(Modifier.width(8.dp))
-                TimeText(app, st, dragging) { player.seekTo(st.durationMs) }
+                TimeText(app, st, dragging, openChapters) { player.seekTo(st.durationMs) }
                 Spacer(Modifier.weight(1f))
                 if (st.speed != 1f) Text(speedText(st.speed), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(end = 6.dp).clip(CircleShape).background(PILL).clickable { setSettings(true) }.padding(horizontal = 10.dp, vertical = 3.dp))
@@ -1010,9 +1013,8 @@ private fun Volume(app: AppState, st: PlayerState) {
 
 /** the time, and the chapter playing (which opens the list of chapters), as on YouTube */
 @Composable
-private fun TimeText(app: AppState, st: PlayerState, dragging: Float?, toLive: () -> Unit = {}) {
+private fun TimeText(app: AppState, st: PlayerState, dragging: Float?, openChapters: () -> Unit, toLive: () -> Unit = {}) {
     val pos = dragging?.let { (it * st.durationMs).toLong() } ?: st.positionMs
-    var list by remember { mutableStateOf(false) }
     val chapter = app.playback.chapters.lastOrNull { it.startMs <= pos }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (app.playback.video?.live == true) {
@@ -1029,10 +1031,9 @@ private fun TimeText(app: AppState, st: PlayerState, dragging: Float?, toLive: (
         )
         if (chapter != null && chapter.title.isNotEmpty()) Text(
             " • " + chapter.title + " ›", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).clip(RoundedCornerShape(4.dp)).clickable { list = true },
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = openChapters),
         )
     }
-    if (list) ChaptersSheet(app) { list = false }
 }
 
 /** every chapter with its picture and time; the one playing is marked, a press jumps there */
