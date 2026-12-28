@@ -1735,6 +1735,7 @@ private fun UpNextCard(app: AppState, n: Video, fullscreen: Boolean) {
 internal fun methodName(m: String): String = when (m) {
     "" -> tr("Auto")
     "VISIONOS" -> "visionOS"
+    "IOS_PRODUCER" -> "iOS"
     "ANDROID_VR" -> "Android VR"
     "KIDS", "ANDROID_KIDS" -> "YouTube Kids"
     "SABR", "WEB_SABR" -> "SABR (web)"

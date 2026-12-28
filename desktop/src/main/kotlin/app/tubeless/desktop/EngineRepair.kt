@@ -68,7 +68,7 @@ fun main(): Unit = runBlocking<Unit> {
         if (candidates.values.none { it.client.name == c.name && it.client.version == c.version }) candidates[k] = Probe(c, source)
     }
     current.forEach { add(it, "clients.json") }
-    listOf(Clients.VISIONOS, Clients.ANDROID_VR).forEach { add(it, "built in") }
+    listOf(Clients.VISIONOS, Clients.IOS_PRODUCER, Clients.ANDROID_VR).forEach { add(it, "built in") }
     val upstream = runCatching { upstreamClients() }.getOrElse { println("upstream definitions not read: $it"); emptyList() }
     upstream.forEach { add(it, "upstream") }
     runCatching { upstreamJsClients() }.getOrElse { println("second upstream list not read: $it"); emptyList() }.forEach { add(it, "upstream 2") }
@@ -204,7 +204,7 @@ private suspend fun upstreamClients(): List<Client> {
 private val CLIENT_IDS = mapOf(
     "ANDROID" to 3, "IOS" to 5, "TVHTML5" to 7, "ANDROID_CREATOR" to 14, "ANDROID_KIDS" to 18, "ANDROID_MUSIC" to 21,
     "IOS_MUSIC" to 26, "ANDROID_VR" to 28, "ANDROID_UNPLUGGED" to 29, "TVHTML5_SIMPLY" to 75,
-    "TVHTML5_SIMPLY_EMBEDDED_PLAYER" to 85, "VISIONOS" to 101,
+    "TVHTML5_SIMPLY_EMBEDDED_PLAYER" to 85, "IOS_PRODUCER" to 92, "VISIONOS" to 101,
 )
 
 /** the same from YouTube.js (its CLIENTS table); web clients are left out, their URLs need the page's JavaScript */

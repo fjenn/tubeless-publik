@@ -18,7 +18,8 @@ import app.tubeless.engine.Volatile
  *
  * - Lists (search, related videos, channels, playlists, comments) come from the WEB client.
  * - Video streams come from clients whose player response carries plain, ready-to-play URLs
- *   with no PO token and no JavaScript challenge: VISIONOS first (whole video), ANDROID_VR as
+ *   with no PO token and no JavaScript challenge: VISIONOS first (whole video), IOS_PRODUCER
+ *   when YouTube cuts that one short for this visitor, ANDROID_VR as
  *   a last resort (YouTube cuts its streams off about a minute in).
  *   (Checked October 2026. Client versions drift; when YouTube stops answering one, the
  *   versions here are the first thing to update.)
@@ -47,6 +48,15 @@ object Clients {
         "VISIONOS", "1.02", 101,
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
         mapOf("deviceMake" to "Apple", "deviceModel" to "RealityDevice17,1", "osName" to "visionOS", "osVersion" to "26.5.23O471"),
+    )
+    /**
+     * YouTube's own video editing app: plain links up to 1080p. About one visitor in four gets VISIONOS links that stop
+     * after a minute, new ones too; this one served all of them whole (13 of 13 on 2026-12-28)
+     */
+    val IOS_PRODUCER = Client(
+        "IOS_PRODUCER", "0.147.945", 92,
+        "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+        mapOf("deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82"),
     )
     val ANDROID_VR = Client(
         "ANDROID_VR", "1.65.10", 28,
@@ -92,7 +102,7 @@ object Clients {
     /** YouTube's web player through [Sabr]: never called on InnerTube from here, the name marks streams it played */
     val WEB_SABR = Client("WEB_SABR", "2.20261119.01.00", 1, "")
     /** in the order the player tries them; replaced by the list on GitHub when there is a newer one (Remote) */
-    @Volatile var PLAYERS = listOf(VISIONOS, ANDROID_VR)
+    @Volatile var PLAYERS = listOf(VISIONOS, IOS_PRODUCER, ANDROID_VR)
 }
 
 object InnerTube {

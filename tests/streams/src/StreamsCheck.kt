@@ -212,6 +212,12 @@ private fun cases() {
         expect(o.client == "WEB_SABR") { "a cut-off video plays: $o" }
         expect(again == 0) { "$again new visitors asked for" }
     }
+    case("every visitor is cut short: the other client's links play the video, right away the next time") {
+        yt.cut = { c, _ -> c != "IOS_PRODUCER" }
+        expect(watch(song).client == "IOS_PRODUCER") { "not played by the other client" }
+        val calls = yt.visitorCalls.get()
+        expect(watch(talk).client == "IOS_PRODUCER" && yt.visitorCalls.get() == calls) { "it kept asking for new visitors" }
+    }
     case("no way plays it: a message, not a silent picture, each time it is tried") {
         cutForEveryone()
         repeat(4) { failsAloud(song) }
@@ -394,10 +400,14 @@ fun main(args: Array<String>) {
     System.setProperty("javax.net.ssl.trustStore", File(temp, "trust.p12").path)
     System.setProperty("javax.net.ssl.trustStorePassword", FakeYouTube.PASS)
     cases()
-    val only = args.firstOrNull()
+    // a word of the names, or "2/4": the second of four parts, to run them side by side
+    val part = args.firstOrNull()?.let { Regex("(\\d+)/(\\d+)").matchEntire(it) }?.destructured?.let { (i, n) -> i.toInt() - 1 to n.toInt() }
+    val only = args.firstOrNull().takeIf { part == null }
     var pass = 0; var fail = 0
-    for ((name, f) in cases) {
+    for ((i, case) in cases.entries.withIndex()) {
+        val (name, f) = case
         if (only != null && !name.contains(only, true)) continue
+        if (part != null && i % part.second != part.first) continue
         val t0 = System.nanoTime()
         val wrong = try {
             World().use { w -> w.f(); expect(w.yt.surprises.isEmpty()) { "unexpected requests: ${w.yt.surprises}" } }; null

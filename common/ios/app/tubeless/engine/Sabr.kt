@@ -135,7 +135,7 @@ object Sabr {
      */
     fun withHls(s: Stream): Stream {
         if (s.hls != null || !Hls.playable(s)) return s
-        val ua = listOf(Clients.KIDS, Clients.TV, Clients.ANDROID_VR, Clients.VISIONOS, Clients.WEB).firstOrNull { it.name == s.client }?.userAgent
+        val ua = listOf(Clients.KIDS, Clients.TV, Clients.ANDROID_VR, Clients.IOS_PRODUCER, Clients.VISIONOS, Clients.WEB).firstOrNull { it.name == s.client }?.userAgent
         return serve(s, (s.video + s.audio).map {
             val i = if (it.url.startsWith(SABR)) it.url.removePrefix(SABR).toIntOrNull() else null
             if (i != null) Source(it, s.id, i, null, null) else Source(it, s.id, -1, it.url, ua)

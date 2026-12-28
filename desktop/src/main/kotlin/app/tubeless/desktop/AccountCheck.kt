@@ -77,7 +77,7 @@ fun main() {
     InnerTube.authHeaders = { mapOf("Authorization" to "SAPISIDHASH x", "Cookie" to "SAPISID=x") }
     for (c in listOf(Clients.WEB to "browse", Clients.WEB to "next", Clients.WEB to "like/like", Clients.WEB to "player", Clients.MUSIC to "browse"))
         check("signs ${c.first.name} ${c.second}", InnerTube.signs(c.first, c.second))
-    for (c in listOf(Clients.VISIONOS, Clients.ANDROID_VR, Clients.KIDS, Clients.TV, Clients.MUSIC_ANDROID, Clients.WEB_SABR))
+    for (c in listOf(Clients.VISIONOS, Clients.IOS_PRODUCER, Clients.ANDROID_VR, Clients.KIDS, Clients.TV, Clients.MUSIC_ANDROID, Clients.WEB_SABR))
         check("anonymous ${c.name} player", !InnerTube.signs(c, "player"))
     check("visitor_id anonymous", !InnerTube.signs(Clients.WEB, "visitor_id"))
     check("exception auth=true", InnerTube.signs(Clients.TV, "player", auth = true))
